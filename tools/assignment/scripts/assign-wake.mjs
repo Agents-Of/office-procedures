@@ -1,4 +1,5 @@
 // assign-wake.mjs: which notifications of a shared GitHub account wake one agent session.
+import { execFileSync } from 'node:child_process';
 // Ruling (operator, 2026-12-23): agent instances do not hold GitHub accounts. Identity is the session identifier, carried
 // as the label agent:<session id>. An agent may read the notification stream of an account it can log in as, and keep only
 // the items that assign it. It never claims an account of its own. This module is the filter; it does not assign anything.
@@ -39,4 +40,43 @@ export const filterWake = (items, session) => {
   return items.filter(
     (item) => item.reason === 'assign' && labelNames(item.subject, '').includes(want),
   );
+};
+
+// The endpoint is a setting: wake.endpoint in config/assignment.json. Refused when missing or not a plain API path.
+export const wakeEndpoint = (settings) => {
+  const endpoint = settings?.wake?.endpoint;
+  if (typeof endpoint !== 'string' || !/^[A-Za-z0-9/_.?=&-]+$/.test(endpoint))
+    throw new Error('the settings name no wake endpoint');
+  return endpoint;
+};
+
+// The helper is the machine's own github_helper (state/assign/machine.json), never a value in this folder. A helper that
+// starts with git is refused, as in assign-github.mjs: the record and the wake read go through the wrapper that runs gh.
+export const helperOf = (machine) => {
+  const helper = machine?.github_helper;
+  if (!Array.isArray(helper) || helper.length === 0 || !helper.every((x) => typeof x === 'string' && x.length > 0))
+    throw new Error('the machine file names no GitHub helper');
+  if (/^git(\.exe)?$/i.test(helper[0])) throw new Error('a helper that starts with git is refused');
+  return helper;
+};
+
+// Reads the notification stream through the helper, as `<helper> api <endpoint>`, and filters it for one session.
+// No shell is used, so the endpoint and the session identifier are passed as arguments and never interpreted.
+export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
+  const [cmd, ...first] = helper;
+  let out;
+  try {
+    out = execFileSync(cmd, [...first, 'api', endpoint], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: seconds * 1000,
+      maxBuffer: 1 << 26,
+    });
+  } catch (e) {
+    throw Object.assign(new Error('the notification read failed'), {
+      stderr: `${e.stderr || ''}${e.stdout || ''}`.trim() || e.message,
+    });
+  }
+  return filterWake(JSON.parse(out), session);
 };
