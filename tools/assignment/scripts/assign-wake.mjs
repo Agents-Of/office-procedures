@@ -5,12 +5,13 @@ import { execFileSync } from 'node:child_process';
 // the items that assign it. It never claims an account of its own. This module is the filter; it does not assign anything.
 
 const LABEL_PREFIX = 'agent:';
-const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
+const SESSION = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 const API = 'https://api.github.com/';
 const ISSUE_OR_PULL = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
 
-// The label that names one session. A value that is not a plain identifier is refused, so a colon or a space can never
-// make one session's label match another's.
+// The label that names one wake key. The key is the durable instance name (docs/wake-protocol.md), not the Claude session
+// id, which changes on restart or account switch. Letters, digits, hyphens and underscores only, so a colon, a space, a
+// dot or a path separator can never make one key's label match another's or leave the state folder.
 export const sessionLabel = (session) => {
   if (typeof session !== 'string' || !SESSION.test(session)) throw new Error('the session identifier is not valid');
   return `${LABEL_PREFIX}${session}`;
