@@ -43,13 +43,15 @@ The endpoint is `wake.endpoint` in settings. The fixtures in the tests are inven
 
 ## Wake loop
 
+The wake key passed as `--session` is the instance's durable name, not the Claude session id, so a wake survives a restart or a Claude account switch. How a sender wakes an instance, and how an instance arms and re-arms its watch, is in `../../docs/wake-protocol.md`.
+
 `scripts/assign-wake-loop.mjs` polls the wake reader every `wake.interval_seconds` and writes each new matching item once to `state/assign/wake/<session id>/wake.jsonl`. A cursor beside it keeps the keys already delivered. The loop never sends a message into a session.
 
 ```
-node scripts/assign-wake-loop.mjs --session <session id> [--cycles <n>]
+node scripts/assign-wake-loop.mjs --session <wake key> [--cycles <n>] [--echo]
 ```
 
-It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. A missing or invalid setting is refused, never defaulted.
+`--echo` also prints each new wake line to stdout once it is in the wake file, so a watch can stream the loop instead of tailing the file. The loop takes a lock, `loop.lock` in the key's folder, and refuses to start while another loop for the same key lives; a lock left by a dead loop is replaced. It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. A missing or invalid setting is refused, never defaulted.
 
 ## Running the tests
 
