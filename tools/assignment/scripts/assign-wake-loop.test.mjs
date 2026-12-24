@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { acquireLock, loopSettings, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -184,4 +185,10 @@ test('a lock for one key does not block another key', () => {
   acquireLock({ paths: wakePaths(dir, ME), pid: 101, isAlive: () => true, now: 't0' });
   acquireLock({ paths: wakePaths(dir, OTHER), pid: 202, isAlive: () => true, now: 't0' });
   assert.equal(JSON.parse(readFileSync(wakePaths(dir, OTHER).lock, 'utf8')).pid, 202);
+});
+
+test('the liveness check sees this process alive and a finished child dead', () => {
+  assert.equal(processAlive(process.pid), true);
+  const child = spawnSync(process.execPath, ['-e', '0']);
+  assert.equal(processAlive(child.pid), false);
 });
