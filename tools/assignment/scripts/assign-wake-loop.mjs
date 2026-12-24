@@ -7,7 +7,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
 
-// The state folder of one session: a wake file, a cursor and a stop file. The session identifier is validated first.
+// The state folder of one instance: a wake file, a cursor and a stop file. The wake key is validated first.
 export const wakePaths = (stateRoot, session) => {
   sessionLabel(session);
   const dir = join(stateRoot, 'wake', session);
@@ -130,7 +130,7 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
   return { cycle, matched: matches.length, delivered: batch.length };
 };
 
-// The loop runs until maxCycles (0 means no bound) or until the session's stop file exists. It is checked before each
+// The loop runs until maxCycles (0 means no bound) or until the instance's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
 export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null }) => {
   const log = [];
