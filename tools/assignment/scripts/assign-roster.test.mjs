@@ -327,7 +327,7 @@ test('the office is the checkout of an office repository around the folder, work
   };
   const office = join(d, 'office');
   make(office, 'https://github.com/Office-Of/KPFM-1.git');
-  make(join(office, 'product'), 'git@github.com:PlayFieldMultiplier/LeagueOS.git');
+  make(join(office, 'product'), 'git@github.com:example-org/example-repo.git');
   mkdirSync(join(office, 'product', 'src'));
   const a = officeAt(join(office, 'product', 'src'), s);
   assert.equal(a.repo, 'Office-Of/KPFM-1');
