@@ -4,7 +4,7 @@ The tool records which agent holds each task. The record is one git branch, and 
 
 ## Platforms tested
 
-Tested on one machine only: machine-00Q, Windows 11, with one login, in PowerShell and Git Bash. Not yet tested: any other machine; Linux, macOS and WSL distributions as hosts; Codex and other non-Claude-Code harnesses; cmd.exe. A reviewer who runs it elsewhere should record the platform in this section.
+Tested on one machine only: the machine that holds the office registry, Windows 11, with one login, in PowerShell and Git Bash. Not yet tested: any other machine; Linux, macOS and WSL distributions as hosts; Codex and other non-Claude-Code harnesses; cmd.exe. A reviewer who runs it elsewhere should record the platform in this section.
 
 ## Seeding and caches
 
@@ -27,6 +27,12 @@ The record is pushed only through the machine's authorised helper, the one named
 ## Running the tests
 
 The tests are `scripts/*.test.mjs`. They create temporary folders and call git. Run them in an isolated container with bind mounts only, not on a host.
+
+The reporter is named explicitly, so the output and the exit code do not depend on the Node version's default reporter. Run from this folder:
+
+```
+node --test --test-reporter=tap scripts/assign.test.mjs scripts/assign-github.test.mjs scripts/assign-roster.test.mjs scripts/assign-route.test.mjs scripts/assign-work-rule.test.mjs
+```
 
 ## Differences from the office copy
 
