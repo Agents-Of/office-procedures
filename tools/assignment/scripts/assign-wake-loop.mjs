@@ -2,7 +2,7 @@
 // wake file, one JSON line per item. It never sends a message into a session: delivery is the orchestrator's separate step.
 // The notification stream is read through the machine's helper and filtered by the session label. Interval and cycle bound
 // come from config/assignment.json.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
@@ -11,7 +11,64 @@ import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './as
 export const wakePaths = (stateRoot, session) => {
   sessionLabel(session);
   const dir = join(stateRoot, 'wake', session);
-  return { dir, cursor: join(dir, 'cursor.json'), wake: join(dir, 'wake.jsonl'), stop: join(dir, 'STOP') };
+  return {
+    dir,
+    cursor: join(dir, 'cursor.json'),
+    wake: join(dir, 'wake.jsonl'),
+    stop: join(dir, 'STOP'),
+    lock: join(dir, 'loop.lock'),
+  };
+};
+
+// Whether a process id is alive. Signal 0 tests without signalling; EPERM means it lives under another user.
+export const processAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+const readLock = (path) => {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new Error(`the lock file is not valid: ${path}`);
+  }
+  if (!doc || !Number.isInteger(doc.pid) || doc.pid < 1) throw new Error(`the lock file is not valid: ${path}`);
+  return doc;
+};
+
+// One loop per wake key. The lock is created exclusively, so two starts cannot both take it. A lock whose process lives
+// refuses the start; a lock whose process died (a watch killed on expiry leaves one) is replaced. A lock that is not the
+// expected shape is refused, never replaced, so a human can see it.
+export const acquireLock = ({ paths, pid, isAlive = processAlive, now = new Date().toISOString() }) => {
+  mkdirSync(paths.dir, { recursive: true });
+  const body = `${JSON.stringify({ pid, started_at: now })}\n`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(paths.lock, body, { flag: 'wx' });
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    const held = readLock(paths.lock);
+    if (isAlive(held.pid)) throw new Error(`a wake loop for this key is already running (process ${held.pid})`);
+    unlinkSync(paths.lock);
+  }
+  throw new Error('another start took the lock first');
+};
+
+// Removes the lock only if this process holds it.
+export const releaseLock = ({ paths, pid }) => {
+  if (!existsSync(paths.lock)) return;
+  try {
+    if (readLock(paths.lock).pid === pid) unlinkSync(paths.lock);
+  } catch {
+    // A lock this process cannot read is not its own; leave it.
+  }
 };
 
 // One delivery key per notification: its thread id and its updated_at. A new assignment on the same thread has a new
@@ -42,7 +99,7 @@ const saveCursor = (path, seen) => {
 // One cycle: read through the reader, filter again (the loop does not trust the reader alone), keep items not yet
 // delivered, append them to the wake file, then save the cursor. A crash between the two steps can repeat an item on
 // the next cycle; it cannot lose one.
-export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString() }) => {
+export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString(), emit = null }) => {
   const seen = loadCursor(paths.cursor);
   const matches = filterWake(await read(), session);
   const batch = [];
@@ -65,6 +122,8 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
       }),
     );
     appendFileSync(paths.wake, `${rows.join('\n')}\n`);
+    // Emitted after the file holds the line and before the cursor moves, so a crash can repeat a line, never lose one.
+    if (emit) rows.forEach((row) => emit(row));
     batch.forEach((b) => seen.add(b.key));
     saveCursor(paths.cursor, seen);
   }
@@ -73,11 +132,11 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
 
 // The loop runs until maxCycles (0 means no bound) or until the session's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
-export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString() }) => {
+export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null }) => {
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    log.push(await runCycle({ read, session, paths, cycle, now: now() }));
+    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit }));
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;
     await sleep(intervalSeconds * 1000);
@@ -99,12 +158,18 @@ export const loopSettings = (settings) => {
 const toolRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
-// Command line: --session <session id> [--cycles <n>]. --cycles overrides the configured bound for one run.
-const parseArgs = (argv) => {
-  const out = { session: null, cycles: null };
-  for (let i = 0; i < argv.length; i += 2) {
+// Command line: --session <wake key> [--cycles <n>] [--echo]. --cycles overrides the configured bound for one run.
+// --echo prints each new wake line to stdout as it is written, for a watch that streams the loop (docs/wake-protocol.md).
+export const parseArgs = (argv) => {
+  const out = { session: null, cycles: null, echo: false };
+  for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
+    if (flag === '--echo') {
+      out.echo = true;
+      continue;
+    }
     const value = argv[i + 1];
+    i += 1;
     if (flag === '--session') out.session = value ?? null;
     else if (flag === '--cycles') {
       if (!/^\d+$/.test(value ?? '')) throw new Error('--cycles takes a whole number');
@@ -125,14 +190,23 @@ export const main = async (argv) => {
   const endpoint = wakeEndpoint(settings);
   const paths = wakePaths(stateRoot, args.session);
   const read = () => readWake({ helper, endpoint, session: args.session, cwd: toolRoot });
-  const log = await runLoop({
-    read,
-    session: args.session,
-    paths,
-    intervalSeconds,
-    maxCycles: args.cycles ?? maxCycles,
-    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
-  });
+  acquireLock({ paths, pid: process.pid });
+  const release = () => releaseLock({ paths, pid: process.pid });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { release(); process.exit(130); });
+  let log;
+  try {
+    log = await runLoop({
+      read,
+      session: args.session,
+      paths,
+      intervalSeconds,
+      maxCycles: args.cycles ?? maxCycles,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+      emit: args.echo ? (row) => console.log(row) : null,
+    });
+  } finally {
+    release();
+  }
   const delivered = log.reduce((n, c) => n + c.delivered, 0);
   console.log(`cycles=${log.length} delivered=${delivered}`);
 };
