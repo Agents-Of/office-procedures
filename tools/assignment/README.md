@@ -46,4 +46,4 @@ Compared with the office copy (Office-Of/org-private-term-1 PR 956, head 084c6a3
 
 ---
 
-Source: operator direction of 2026-12-23 (layer map: shared methods go to Agents-Of/office-procedures, identity to Agents-Of/org-name, and machine-specific values stay in each machine's own configuration; pfm-org is the wilderness and holds none of this). The tool is the Office-Of/org-private-term-1 pull request 956 head named above.
+Source: operator direction of 2026-12-23 (layer map: shared mechanisms and contracts go to Agents-Of/office-procedures, methods for managed projects to Agents-Of/PROJECT-MANAGEMENT, identity to Agents-Of/org-name, and machine-specific values stay in each machine's own configuration; pfm-org is the wilderness and holds none of this). The tool is the Office-Of/org-private-term-1 pull request 956 head named above.
