@@ -450,3 +450,8 @@ time -- never conditionally on whether this particular content might have
 emoji in it, because in this ecosystem it always might. A surprising
 negative result on something well-established earns a second check with a
 different tool before it is reported as fact.
+
+Two more checks apply to any code that reads, compares or searches text:
+
+- Open files as UTF-8 explicitly. Do not rely on the platform default, especially on Windows.
+- Compare labels with care: the same emoji can be stored with or without a variation selector (U+FE0F).
