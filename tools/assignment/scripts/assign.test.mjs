@@ -292,7 +292,8 @@ test('a home-folder default for the login folder is caught by the no-login-folde
   writeFileSync(hook, mutant);
   // The runner's own context is removed, or the child refuses to run its files as a recursive run.
   const { NODE_TEST_CONTEXT: _ctx, ...inherited } = process.env;
-  const r = spawnSync(process.execPath, ['--test', '--test-name-pattern=no Claude login folder named', 'assign.test.mjs'], {
+  // The TAP reporter is named explicitly: the default reporter differs by Node version and prints no "not ok" line.
+  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-name-pattern=no Claude login folder named', 'assign.test.mjs'], {
     cwd: join(copy, 'scripts'),
     encoding: 'utf8',
     env: { ...inherited, CLAUDE_CONFIG_DIR: '' },
