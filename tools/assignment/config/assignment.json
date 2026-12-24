@@ -1,95 +1,38 @@
 {
-  "_comment": "Settings for scripts/assign.mjs. Every rule is a value here, changed by a reviewed pull request. The numbers are proposals, not decisions. See docs/workforce/agent-assignment.md.",
-  "schema": 2,
+  "_comment": "Engine settings for scripts/assign.mjs. Values only, changed by a reviewed pull request. The numbers are not decisions. Every rule that decides who may do what is in the policy module named by policy.module.",
+  "schema": 4,
   "record": {
-    "remote": "https://github.com/org-name/policy-repo.git",
-    "branch": "assignments"
+    "_comment": "remote: the git repository that holds the record, set per deployment. kinds: the typed folders the record keeps; a policy module adds its own.",
+    "remote": null,
+    "branch": "assignments",
+    "kinds": ["tasks", "groups"]
   },
   "local": {
-    "_comment": "What the tool keeps on a machine: caches, who is running, and the real names behind the aliases. Under the office checkout, in the folder git already ignores. machine_config is that machine's own file. It names the authorised GitHub helper there, and nothing is read or written on GitHub until it does.",
+    "_comment": "What the tool keeps on a machine: caches and running state. Under the checkout, in a folder git already ignores. machine_config is that machine's own file. It names the authorised GitHub helper there, and nothing is read or written on GitHub until it does.",
     "state_dir": "state/assign",
     "machine_config": "state/assign/machine.json"
   },
   "lease": {
     "minutes": 30,
-    "renew_after_minutes": 10,
     "clock_skew_seconds": 60,
-    "review_hold_hours": 48,
-    "named_route_hours": 4,
-    "recheck_seconds": 60
+    "submitted_hold_hours": 48
   },
   "limits": {
     "tasks_per_instance": 1,
     "max_push_attempts": 60,
     "git_timeout_seconds": 30
   },
-  "identity": {
-    "_comment": "Machines, accounts and offices get neutral aliases from the record the first time an agent starts there. Real names stay on the machine. An office is a checkout from one of office_owners. allow_unlisted lets an identity in that the record has never seen, for trials only.",
-    "office_owners": ["Office-Of"],
-    "allow_unlisted": false
-  },
-  "roster": {
-    "_comment": "How often an agent that is working shows it is alive. The first list of teams is read from the office folder named by office_registry in the machine's own file. After that the record is the list, kept by the agents.",
-    "seen_every_minutes": 30
-  },
-  "teams": {
-    "_comment": "Limits only. Which teams exist, who manages them and who is on them is in the record, written by manager agents. per_team can give one team other limits. manager_profiles limits who may start or take over a team; empty means any agent that is not a helper.",
-    "default": {
-      "max_held_tasks": 12,
-      "hold_hours": 72
-    },
-    "per_team": {},
-    "manager_gone_after_hours": 24,
-    "manager_profiles": []
-  },
-  "holds": {
-    "extend_needs_progress": true,
-    "accept_handover_hours": 24
-  },
   "wake": {
-    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only assign items for the session's agent:<session id> label. The helper itself is in the machine file, not here. scripts/assign-wake-loop.mjs polls it every interval_seconds and writes each new item once to the session's wake file; max_cycles 0 means until its stop file exists.",
+    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only the notifications that carry the session's label. The helper is in the machine file, not here. scripts/assign-wake-loop.mjs polls every interval_seconds and writes each new item once to the session's wake file; max_cycles 0 means until its stop file exists.",
     "endpoint": "notifications",
     "interval_seconds": 60,
     "max_cycles": 0
   },
-  "roles": {
-    "from_area_label": true,
-    "engineer": "role-{area}-engineer",
-    "reviewer": "role-{area}-reviewer"
-  },
-  "claim_needs": {
-    "_comment": "What a task must be before anyone works on it. gates.claim decides what happens when one is missing. Remove a line to drop that need.",
-    "needs": ["is_a_task", "ready", "in_a_sprint", "has_a_release"],
-    "may_be_set_before_a_sprint": ["role", "team", "office", "machine", "account"]
-  },
-  "take": {
-    "_comment": "rank is the task's place in the list that policy-repo scripts/sprint-selection/ready.py prints, so the ranking rules live in one place.",
-    "order": ["named_for_me", "urgent", "held_by_my_team", "rank", "priority", "closest_fit", "newest"],
-    "needs_set": ["role"],
-    "suggest_at_start": true,
-    "branch": "claude/{role}/{issue}"
-  },
   "takeover": {
     "same_session_restart": "at-once"
   },
-  "review": {
-    "different_agent": true,
-    "different_session": true,
-    "open_on_submit": true
-  },
-  "gates": {
-    "_comment": "off: no check. watch: record what would be refused. warn: say so and go on. block: refuse. claim covers claim_needs above. A second holder is always refused, because that is what the record is for. then_block: from this date, watch and warn become block by themselves, once the record also shows this many tasks finished under a claim on this many machines. Move the date in a reviewed pull request if a check refuses something it should not.",
-    "default": {
-      "claim": "watch",
-      "edit": "watch",
-      "push": "watch",
-      "merge": "watch"
-    },
-    "then_block": {
-      "from": "2027-01-15",
-      "finished_tasks": 10,
-      "on_machines": 2
-    },
-    "repos": {}
+  "policy": {
+    "_comment": "The module that supplies the seven hooks in scripts/assign-policy-interface.mjs. null: the engine runs with no module, so nothing is refused, gated or written beyond the record. A path relative to the tools/assignment folder names a module that exports install(engineApi).",
+    "module": null
   }
 }
