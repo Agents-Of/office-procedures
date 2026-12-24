@@ -302,7 +302,7 @@ export function grant(w, s, me, old, branch) {
 export async function claim(store, me, task) {
   const s = store.s;
   const key = keyOf(task);
-  if (!task.branch) refuse('a claim needs a branch');
+  if (!task.branch) refuse('a claim names a branch');
   return store.change((w) => {
     let t = w.tasks[key] || blank(task);
     if (stateOf(t, s) === 'claimed' && t.holder.instance === me.instance) return { rec: t, same: true };
