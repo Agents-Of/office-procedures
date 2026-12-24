@@ -137,7 +137,7 @@ A second holder is refused in every mode, because that is what the record is for
 | Where | What it checks | Limits |
 |---|---|---|
 | Claude Code hook | Edits, commits and pushes without a claim | Only sessions with the hook. File changes made by shell commands are caught at commit |
-| `assign.mjs check-merge` | No claim, wrong branch, or a head that changed after submission | A command only. `pfm-merge.sh` doesn't call it yet |
+| `assign.mjs check-merge` | No claim, wrong branch, or a head that changed after submission | A command only. A repository's merge script doesn't call it yet |
 | Git pre-push hook | Pushes without a claim, for any tool, Codex included | Not built |
 
 Each has a mode: `off`, `watch`, `warn` or `block`. All start in `watch`.
@@ -145,8 +145,6 @@ Each has a mode: `off`, `watch`, `warn` or `block`. All start in `watch`.
 **Watch ends on 2027-01-15.** From that day the checks refuse by themselves, as soon as the record also shows 10 tasks finished under a claim, on at least 2 machines. If it doesn't show that yet, `ASSIGNMENTS.md` says what is missing. [Tested] The date and both numbers are in `gates.then_block` and are proposals. They mean that nobody has to remember to switch it on, and that a tool nobody has used can't start refusing work.
 
 A repository can have its own mode, which then always wins. If a check refuses something it shouldn't, a reviewed change to `config/assignment.json` sets that repository back to `watch` or moves the date.
-
-`pfm-merge.sh` is unchanged for a reason: `deploy/tests/merge-helper.test.mjs` already fails 4 of 4 on Linux on main, because its test copy lacks `pfm-lanes-default.sh`. A change there couldn't be verified with it.
 
 ## 6. Setting it up
 
@@ -305,7 +303,7 @@ Agents do each step. The review of this change comes from a login other than the
 1. **Try the wrapper.** An agent on the machine that has it copies `config/assignment.json`, sets `record.branch` to a trial branch and runs `node scripts/validation/assign-race.mjs 4 2 one`, with `ASSIGN_SETTINGS` set to the copy and `ASSIGN_REMOTE` to the record's address. It reports the result on the pull request.
 2. **Start the record.** The first manager agent to start fills in the first list. Each manager agent then corrects its own team.
 3. **Use it in watch.** A manager agent holds one groomed feature for its team on product-name.
-4. **Merge check.** An engineer agent calls `check-merge` from `pfm-merge.sh`, with a test that runs.
+4. **Merge check.** An engineer agent calls `check-merge` from the repository's merge script, with a test that runs.
 5. **Codex.** An engineer agent adds the pre-push hook for sessions without the Claude Code hook.
 6. **Retire what this replaces.** Labels, assignees and signatures become copies of the record. If the old rules stay, agents have two answers again.
 
