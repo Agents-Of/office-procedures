@@ -62,6 +62,16 @@ test('a session identifier that is not a plain identifier is refused', () => {
   assert.equal(sessionLabel(ME), `agent:${ME}`);
 });
 
+// The wake key is the durable instance name, which survives a restart or an account switch, and instance names use
+// underscores. Path separators, dots and colons stay refused.
+test('an instance name with underscores is a valid wake key, and separators stay refused', () => {
+  assert.equal(sessionLabel('EXAMPLE_INSTANCE_2'), 'agent:EXAMPLE_INSTANCE_2');
+  assert.throws(() => sessionLabel('_leading'), /not valid/);
+  assert.throws(() => sessionLabel('A_B/C'), /not valid/);
+  assert.throws(() => sessionLabel('A_B..C'), /not valid/);
+  assert.throws(() => sessionLabel('A_B:C'), /not valid/);
+});
+
 // A stub helper stands in for the wrapper. It answers only the exact arguments `api notifications`.
 const stubHelper = (fixtures, want = 'api notifications') => {
   const dir = mkdtempSync(join(tmpdir(), 'wake-'));
