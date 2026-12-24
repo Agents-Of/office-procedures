@@ -23,4 +23,4 @@ Then the agent:
 
 ---
 
-Source: operator direction of 2026-12-23 (layer map), and the informed-write steps and production rule in the machine office's CLAUDE.md, section on the user home folder (operator, 2026-12-02).
+Source: operator direction, 2026-12-23.
