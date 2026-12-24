@@ -1,21 +1,21 @@
-// The policy seam of the assignment engine. The engine knows records, leases and the write path. It does not know what a role,
-// team, sprint, gate or identity means. A policy module is named by settings (policy.module) and exports install(engine),
-// which returns the four named functions below plus its own commands. Nothing here names a role or a team.
-//
-// Each hook has a no-op default, so an engine with no policy keeps every task open, accepts every identity, and gates nothing.
+// The hook seam of the assignment engine. The engine keeps the record, the leases and the write path. Every rule that decides
+// who may do what comes from a module named by settings (policy.module), which exports install(engineApi) and returns these
+// seven functions. Each hook has a no-op default, so an engine with no module refuses nothing, writes nothing extra and checks nothing.
 
-// claimRefusal(w, s, me, task, branch) -> { kind, text, miss? } | undefined
-//   Why this instance may not claim the task now: reservation, routing, claim needs, and review rules. undefined means allowed.
-// reviewRecords(w, s, r, event) -> [record] | undefined
-//   The review tasks to write when a holder submits ('submit') or reopens ('reopen') work. The engine writes what it is given.
-// seating(w, s, me) -> { rec, first } | undefined
-//   Refuses an identity the policy does not accept (it throws). Returns the agent record to write, and whether the agent is new.
-// gateMode(s, repo, gate, w) -> 'off' | 'watch' | 'warn' | 'block'
-//   The mode of one check in one repository. The engine refuses a merge only in 'block'.
-// unmetNeeds(w, s, t) -> string[]
-//   What a claim still lacks, recorded on the claim as an early note. Empty when nothing is missing.
-// render(w, s) -> [[path, text]]
-//   The views the policy keeps beside the record (for example a table of who has what). Written with each change.
+// 1. claimRefusal(w, s, me, task, branch) -> { kind, text, miss? } | undefined
+//    Purpose: says why a claim may not go ahead under the module's rules. Default: undefined (every claim is allowed).
+// 2. reviewRecords(w, s, r, event) -> [record] | undefined
+//    Purpose: gives the records to write when a holder submits ('submit') or reopens ('reopen') its work. Default: undefined (none).
+// 3. seating(w, s, me) -> { rec, first } | undefined
+//    Purpose: checks the identity that acts, and returns the typed record to bring up to date in the same write. Default: undefined.
+// 4. gateMode(s, repo, check, w) -> 'off' | 'watch' | 'warn' | 'block'
+//    Purpose: the mode of one check in one repository. The engine refuses a merge only in 'block'. Default: 'off'.
+// 5. unmetNeeds(w, s, t) -> string[]
+//    Purpose: what a claim still lacks, recorded on the claim as a note. Default: [] (nothing missing).
+// 6. render(w, s) -> [[path, text]]
+//    Purpose: the views the module keeps beside the record, written with each change. Default: [] (no views).
+// 7. commands
+//    Purpose: extra command-line commands, each a function ({ a, s, store, me, task }). Default: {} (none).
 export const NO_POLICY = Object.freeze({
   claimRefusal: () => undefined,
   reviewRecords: () => undefined,
@@ -27,7 +27,7 @@ export const NO_POLICY = Object.freeze({
 });
 
 let active = NO_POLICY;
-// Installs a policy. Any hook it does not give keeps its no-op default.
+// Installs a module's hooks. Any hook it does not give keeps its no-op default.
 export const setPolicy = (p = {}) => {
   active = Object.freeze({ ...NO_POLICY, ...p, commands: Object.freeze({ ...(p.commands || {}) }) });
   return active;
