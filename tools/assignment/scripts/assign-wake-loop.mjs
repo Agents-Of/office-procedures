@@ -1,13 +1,13 @@
 // assign-wake-loop.mjs: a bounded poll loop over the wake reader. Each new matching item is written once to the session's
 // wake file, one JSON line per item. It never sends a message into a session: delivery is the orchestrator's separate step.
-// The notification stream is read through the machine's helper and filtered by the session label. Interval and cycle bound
-// come from config/assignment.json.
+// Ruling (operator, 2026-12-23): agent instances hold no GitHub accounts; the shared account's notification stream is read
+// through the machine's helper and filtered by the session label. Interval and cycle bound come from config/assignment.json.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
 
-// The state folder of one session: a wake file, a cursor and a stop file. The session identifier is validated first.
+// The state folder of one instance: a wake file, a cursor and a stop file. The wake key is validated first.
 export const wakePaths = (stateRoot, session) => {
   sessionLabel(session);
   const dir = join(stateRoot, 'wake', session);
@@ -130,7 +130,7 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
   return { cycle, matched: matches.length, delivered: batch.length };
 };
 
-// The loop runs until maxCycles (0 means no bound) or until the session's stop file exists. It is checked before each
+// The loop runs until maxCycles (0 means no bound) or until the instance's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
 export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null }) => {
   const log = [];

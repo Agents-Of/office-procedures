@@ -1,18 +1,19 @@
-// assign-wake.mjs: which notifications of a shared GitHub account wake one agent session.
+// assign-wake.mjs: which notifications of a shared GitHub account wake one agent instance.
 import { execFileSync } from 'node:child_process';
-// The session identifier is carried as the label agent:<session id>. The reader reads the notification stream of an account
-// it can log in as, and keeps only the items that carry the label. It holds no account of its own. This module is the filter; it does not assign anything.
+// Ruling (operator, 2026-12-23): agent instances do not hold GitHub accounts. Identity is the wake key, the instance's
+// durable name, carried as the label agent:<wake key>. An agent may read the notification stream of an account it can log in as, and keep only
+// the items that assign it. It never claims an account of its own. This module is the filter; it does not assign anything.
 
 const LABEL_PREFIX = 'agent:';
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 const API = 'https://api.github.com/';
 const ISSUE_OR_PULL = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
 
-// The label that names one wake key. The key is the durable instance name (docs/wake-protocol.md), not the Claude session
+// The label that names one wake key. The key is the durable instance name (docs/wake-protocol.md), not a session
 // id, which changes on restart or account switch. Letters, digits, hyphens and underscores only, so a colon, a space, a
 // dot or a path separator can never make one key's label match another's or leave the state folder.
 export const sessionLabel = (session) => {
-  if (typeof session !== 'string' || !SESSION.test(session)) throw new Error('the session identifier is not valid');
+  if (typeof session !== 'string' || !SESSION.test(session)) throw new Error('the wake key is not valid');
   return `${LABEL_PREFIX}${session}`;
 };
 
@@ -35,7 +36,7 @@ const checkItem = (item, at) => {
   if (item.reason === 'assign') labelNames(item.subject, at);
 };
 
-// Pure: no I/O. Returns the items that assign this session: reason exactly "assign", and the session's label exactly.
+// Pure: no I/O. Returns the items that assign this instance: reason exactly "assign", and the instance's label exactly.
 export const filterWake = (items, session) => {
   const want = sessionLabel(session);
   if (!Array.isArray(items)) throw new Error('the notification list is not an array');
