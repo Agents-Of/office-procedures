@@ -42,10 +42,10 @@ The wake key passed as `--session` is the instance's durable name, not the Claud
 `scripts/assign-wake-loop.mjs` polls the wake reader every `wake.interval_seconds` (in `config/assignment.json`) and writes each new matching item once to the session's wake file, `state/assign/wake/<session id>/wake.jsonl` (one JSON line per item). A cursor file beside it keeps the keys already delivered, keyed by notification id and `updated_at`, so a second cycle with no new item adds nothing. The loop never sends a message into a session; delivery is the orchestrator's separate step.
 
 ```
-node scripts/assign-wake-loop.mjs --session <session id> [--cycles <n>]
+node scripts/assign-wake-loop.mjs --session <wake key> [--cycles <n>] [--echo]
 ```
 
-It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. `--cycles` overrides the bound for one run. A missing or invalid setting is refused, never defaulted.
+`--echo` also prints each new wake line to stdout once it is in the wake file, so a watch can stream the loop instead of tailing the file. It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. `--cycles` overrides the bound for one run. A missing or invalid setting is refused, never defaulted.
 
 ## Running the tests
 

@@ -42,7 +42,7 @@ const saveCursor = (path, seen) => {
 // One cycle: read through the reader, filter again (the loop does not trust the reader alone), keep items not yet
 // delivered, append them to the wake file, then save the cursor. A crash between the two steps can repeat an item on
 // the next cycle; it cannot lose one.
-export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString() }) => {
+export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString(), emit = null }) => {
   const seen = loadCursor(paths.cursor);
   const matches = filterWake(await read(), session);
   const batch = [];
@@ -65,6 +65,8 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
       }),
     );
     appendFileSync(paths.wake, `${rows.join('\n')}\n`);
+    // Emitted after the file holds the line and before the cursor moves, so a crash can repeat a line, never lose one.
+    if (emit) rows.forEach((row) => emit(row));
     batch.forEach((b) => seen.add(b.key));
     saveCursor(paths.cursor, seen);
   }
@@ -73,11 +75,11 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
 
 // The loop runs until maxCycles (0 means no bound) or until the session's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
-export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString() }) => {
+export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null }) => {
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    log.push(await runCycle({ read, session, paths, cycle, now: now() }));
+    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit }));
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;
     await sleep(intervalSeconds * 1000);
@@ -99,12 +101,18 @@ export const loopSettings = (settings) => {
 const toolRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
-// Command line: --session <session id> [--cycles <n>]. --cycles overrides the configured bound for one run.
-const parseArgs = (argv) => {
-  const out = { session: null, cycles: null };
-  for (let i = 0; i < argv.length; i += 2) {
+// Command line: --session <wake key> [--cycles <n>] [--echo]. --cycles overrides the configured bound for one run.
+// --echo prints each new wake line to stdout as it is written, for a watch that streams the loop (docs/wake-protocol.md).
+export const parseArgs = (argv) => {
+  const out = { session: null, cycles: null, echo: false };
+  for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
+    if (flag === '--echo') {
+      out.echo = true;
+      continue;
+    }
     const value = argv[i + 1];
+    i += 1;
     if (flag === '--session') out.session = value ?? null;
     else if (flag === '--cycles') {
       if (!/^\d+$/.test(value ?? '')) throw new Error('--cycles takes a whole number');
@@ -132,6 +140,7 @@ export const main = async (argv) => {
     intervalSeconds,
     maxCycles: args.cycles ?? maxCycles,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    emit: args.echo ? (row) => console.log(row) : null,
   });
   const delivered = log.reduce((n, c) => n + c.delivered, 0);
   console.log(`cycles=${log.length} delivered=${delivered}`);
