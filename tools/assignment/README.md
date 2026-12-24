@@ -35,6 +35,16 @@ Ruling (operator, 2026-12-23): agent instances do not get their own GitHub accou
 
 The label and the endpoint are settings or inputs, never values written into the code for one session or one machine. The fixtures are invented. A live notification has no `subject.labels`, which the reader resolves from the subject URL as described above; a reviewer who runs it against the live endpoint should record the shape it receives.
 
+## Wake loop
+
+`scripts/assign-wake-loop.mjs` polls the wake reader every `wake.interval_seconds` (in `config/assignment.json`) and writes each new matching item once to the session's wake file, `state/assign/wake/<session id>/wake.jsonl` (one JSON line per item). A cursor file beside it keeps the keys already delivered, keyed by notification id and `updated_at`, so a second cycle with no new item adds nothing. The loop never sends a message into a session; delivery is the orchestrator's separate step.
+
+```
+node scripts/assign-wake-loop.mjs --session <session id> [--cycles <n>]
+```
+
+It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. `--cycles` overrides the bound for one run. A missing or invalid setting is refused, never defaulted.
+
 ## Running the tests
 
 The tests are `scripts/*.test.mjs`. They create temporary folders and call git. Run them in an isolated container with bind mounts only, not on a host.
