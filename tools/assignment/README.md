@@ -30,8 +30,8 @@ Ruling (operator, 2026-12-23): agent instances do not get their own GitHub accou
 
 `scripts/assign-wake.mjs` implements the filter. Its inputs:
 
-- `filterWake(items, session)`: `items` is the notification list (an array of objects with `reason` and `subject.labels`), and `session` is the wake key (the instance's durable name, not a session id). It returns the items whose `reason` is exactly `assign` and whose subject carries the label `agent:<wake key>` exactly. A malformed item, or a list that is not an array, is refused with an error and matches nothing. A wake key that is not a plain name is refused.
-- `readWake({ helper, endpoint, session, cwd })`: calls `<helper> api <endpoint>` with no shell. A live notification carries no labels, so for each `assign` item the reader makes a second read of the item's subject URL (an issue or pull request on api.github.com) through the same helper, takes the labels from that read, and only then runs the pure filter. A failed label read refuses the whole wake. `helper` is the machine's `github_helper` from its own file. `endpoint` is `wake.endpoint` in `config/assignment.json`, which is `notifications`. A helper that starts with `git` is refused.
+- `filterWake(items, session, reasons)`: `items` is the notification list (an array of objects with `reason` and `subject.labels`), and `session` is the wake key (the instance's durable name, not a session id). It returns the items whose `reason` is one of `reasons` (from `wake.reasons` in `config/assignment.json`: `assign` and `review_requested`) and whose subject carries the label `agent:<wake key>` exactly. A malformed item, or a list that is not an array, is refused with an error and matches nothing. A wake key that is not a plain name is refused.
+- `readWake({ helper, endpoint, session, cwd, reasons })`: calls `<helper> api <endpoint>` with no shell. A live notification carries no labels, so for each item with a listed reason the reader makes a second read of the item's subject URL (an issue or pull request on api.github.com) through the same helper, takes the labels from that read, and only then runs the pure filter. A failed label read refuses the whole wake. `helper` is the machine's `github_helper` from its own file. `endpoint` is `wake.endpoint` in `config/assignment.json`, which is `notifications`. A helper that starts with `git` is refused.
 
 The label and the endpoint are settings or inputs, never values written into the code for one session or one machine. The fixtures are invented. A live notification has no `subject.labels`, which the reader resolves from the subject URL as described above; a reviewer who runs it against the live endpoint should record the shape it receives.
 
@@ -46,6 +46,10 @@ node scripts/assign-wake-loop.mjs --session <wake key> [--cycles <n>] [--echo]
 ```
 
 `--echo` also prints each new wake line to stdout once it is in the wake file, so a watch can stream the loop instead of tailing the file. The loop takes a lock, `loop.lock` in the key's folder, and refuses to start while another loop for the same key lives; a lock left by a dead loop is replaced. It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. `--cycles` overrides the bound for one run. A missing or invalid setting is refused, never defaulted.
+
+## Wake watch
+
+`scripts/assign-wake-watch.mjs --session <wake key>` prints each complete line of the key's wake file after the saved read offset (`read.offset`, beside the wake file), then moves the offset past it. A line written while no watch ran is delivered at the next start. It takes its own lock (`watch.lock`), reads every `wake.watch_interval_seconds`, and stops at the key's `STOP` file. `--pending` prints the unread count and the arming command and exits, for a session start-up hook. How the loop and the watch keep an unattended instance awake is in `../../docs/wake-protocol.md`, section "Staying awake with no human".
 
 ## Running the tests
 

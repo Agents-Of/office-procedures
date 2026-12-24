@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { filterWake, helperOf, issuePathOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
+import { filterWake, helperOf, issuePathOf, readWake, sessionLabel, wakeEndpoint, wakeReasons } from './assign-wake.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -175,4 +175,30 @@ test('the helper comes from the machine file, and a helper that starts with git 
   assert.throws(() => helperOf({}), /no GitHub helper/);
   assert.throws(() => helperOf({ github_helper: ['git', 'status'] }), /starts with git/);
   assert.throws(() => helperOf({ github_helper: ['git.exe', 'api'] }), /starts with git/);
+});
+
+// Wake reasons are a setting. On 2026-12-24 a review request on a labelled pull request did not wake its reviewer,
+// because only "assign" woke anyone. With review_requested listed, it does.
+test('a review request on a labelled item wakes the instance only when its reason is listed', () => {
+  const asked = item({ id: 'n-review', reason: 'review_requested' });
+  assert.deepEqual(filterWake([asked], ME), []);
+  assert.deepEqual(filterWake([asked], ME, ['assign', 'review_requested']).map((x) => x.id), ['n-review']);
+  assert.deepEqual(filterWake([item({ id: 'n-mention', reason: 'mention' })], ME, ['assign', 'review_requested']), []);
+});
+
+test('the reader resolves labels for every listed reason, and only for those', () => {
+  const helper = stubMap({
+    'api notifications': { body: [live('n-review', 'review_requested'), live('n-mention', 'mention')] },
+    [`api ${ISSUE_PATH}`]: { body: { labels: [{ name: `agent:${ME}` }] } },
+  });
+  const got = readWake({ helper, endpoint: 'notifications', session: ME, cwd: tmpdir(), reasons: ['assign', 'review_requested'] });
+  assert.deepEqual(got.map((x) => x.id), ['n-review']);
+});
+
+test('the wake reasons come from settings, and a missing or malformed list is refused', () => {
+  assert.deepEqual(wakeReasons({ wake: { reasons: ['assign', 'review_requested'] } }), ['assign', 'review_requested']);
+  assert.throws(() => wakeReasons({ wake: {} }), /wake.reasons/);
+  assert.throws(() => wakeReasons({ wake: { reasons: [] } }), /wake.reasons/);
+  assert.throws(() => wakeReasons({ wake: { reasons: ['assign', 3] } }), /wake.reasons/);
+  assert.throws(() => wakeReasons({ wake: { reasons: ['assign; rm'] } }), /wake.reasons/);
 });
