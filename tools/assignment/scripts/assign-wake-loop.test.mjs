@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { loopSettings, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -109,4 +110,85 @@ test('the interval and the cycle bound come from settings and are refused when m
 
 test('a session identifier that is not a plain identifier is refused', () => {
   assert.throws(() => wakePaths(fresh(), 'bad id with spaces'));
+});
+
+// --echo: the loop prints each new wake line to stdout, so a watch can stream the loop itself instead of tailing the
+// wake file. Nothing written before the watch starts can be skipped, and the loop lives exactly as long as its watch.
+test('with an emitter, each line written to the wake file is emitted once, across cycles', async () => {
+  const dir = fresh();
+  const emitted = [];
+  const emit = (row) => emitted.push(row);
+  const read = async () => [item({ id: 'n-echo' })];
+  await runLoop({ read, session: ME, paths: stateOf(dir), intervalSeconds: 60, maxCycles: 3, sleep: async () => {}, now: () => 't', emit });
+  assert.deepEqual(emitted, lines(stateOf(dir).wake));
+  assert.equal(emitted.length, 1);
+  assert.equal(JSON.parse(emitted[0]).id, 'n-echo');
+});
+
+test('the line is in the wake file before it is emitted', async () => {
+  const dir = fresh();
+  let seenInFile = null;
+  const emit = () => { seenInFile = lines(stateOf(dir).wake).length; };
+  await runCycle({ read: async () => [item({ id: 'n-order' })], session: ME, paths: stateOf(dir), cycle: 1, now: 't', emit });
+  assert.equal(seenInFile, 1);
+});
+
+test('the command line takes --echo as a flag beside --session and --cycles', () => {
+  assert.deepEqual(parseArgs(['--session', 'EXAMPLE_INSTANCE_2', '--echo']), { session: 'EXAMPLE_INSTANCE_2', cycles: null, echo: true });
+  assert.deepEqual(parseArgs(['--echo', '--cycles', '2', '--session', 'k']), { session: 'k', cycles: 2, echo: true });
+  assert.deepEqual(parseArgs(['--session', 'k']), { session: 'k', cycles: null, echo: false });
+  assert.throws(() => parseArgs(['--session', 'k', '--bogus']), /unknown argument/);
+  assert.throws(() => parseArgs(['--echo']), /--session is required/);
+});
+
+// One loop per wake key: a lock in the key's state folder names the running loop's process id. A second start refuses
+// while that process lives; a lock left by a process that died (a watch killed on expiry) is replaced.
+test('a first start takes the lock and records its process id', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 101);
+});
+
+test('a second start for the same key refuses while the first loop lives', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  assert.throws(() => acquireLock({ paths, pid: 202, isAlive: (pid) => pid === 101, now: 't1' }), /already running/);
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 101);
+});
+
+test('a lock left by a loop that died is replaced', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  acquireLock({ paths, pid: 202, isAlive: () => false, now: 't1' });
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 202);
+});
+
+test('a lock that is not the expected shape is refused, never replaced', () => {
+  const paths = stateOf(fresh());
+  mkdirSync(paths.dir, { recursive: true });
+  writeFileSync(paths.lock, 'not json');
+  assert.throws(() => acquireLock({ paths, pid: 202, isAlive: () => false, now: 't1' }), /lock file is not valid/);
+  assert.equal(readFileSync(paths.lock, 'utf8'), 'not json');
+});
+
+test('a loop releases only its own lock', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  releaseLock({ paths, pid: 202 });
+  assert.ok(existsSync(paths.lock));
+  releaseLock({ paths, pid: 101 });
+  assert.ok(!existsSync(paths.lock));
+});
+
+test('a lock for one key does not block another key', () => {
+  const dir = fresh();
+  acquireLock({ paths: wakePaths(dir, ME), pid: 101, isAlive: () => true, now: 't0' });
+  acquireLock({ paths: wakePaths(dir, OTHER), pid: 202, isAlive: () => true, now: 't0' });
+  assert.equal(JSON.parse(readFileSync(wakePaths(dir, OTHER).lock, 'utf8')).pid, 202);
+});
+
+test('the liveness check sees this process alive and a finished child dead', () => {
+  assert.equal(processAlive(process.pid), true);
+  const child = spawnSync(process.execPath, ['-e', '0']);
+  assert.equal(processAlive(child.pid), false);
 });
