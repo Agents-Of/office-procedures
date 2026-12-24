@@ -39,7 +39,7 @@ The label and the endpoint are settings or inputs, never values written into the
 
 The wake key passed as `--session` is the instance's durable name, not the Claude session id, so a wake survives a restart or a Claude account switch. How a sender wakes an instance, and how an instance arms and re-arms its watch, is in `../../docs/wake-protocol.md`.
 
-`scripts/assign-wake-loop.mjs` polls the wake reader every `wake.interval_seconds` (in `config/assignment.json`) and writes each new matching item once to the session's wake file, `state/assign/wake/<session id>/wake.jsonl` (one JSON line per item). A cursor file beside it keeps the keys already delivered, keyed by notification id and `updated_at`, so a second cycle with no new item adds nothing. The loop never sends a message into a session; delivery is the orchestrator's separate step.
+`scripts/assign-wake-loop.mjs` polls the wake reader every `wake.interval_seconds` (in `config/assignment.json`) and writes each new matching item once to the instance's wake file, `state/assign/wake/<session id>/wake.jsonl` (one JSON line per item). A cursor file beside it keeps the keys already delivered, keyed by notification id and `updated_at`, so a second cycle with no new item adds nothing. The loop never sends a message into a session; delivery is the orchestrator's separate step.
 
 ```
 node scripts/assign-wake-loop.mjs --session <wake key> [--cycles <n>] [--echo]

@@ -13,7 +13,7 @@ const ISSUE_OR_PULL = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
 // id, which changes on restart or account switch. Letters, digits, hyphens and underscores only, so a colon, a space, a
 // dot or a path separator can never make one key's label match another's or leave the state folder.
 export const sessionLabel = (session) => {
-  if (typeof session !== 'string' || !SESSION.test(session)) throw new Error('the session identifier is not valid');
+  if (typeof session !== 'string' || !SESSION.test(session)) throw new Error('the wake key is not valid');
   return `${LABEL_PREFIX}${session}`;
 };
 
