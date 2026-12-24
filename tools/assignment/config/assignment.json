@@ -47,8 +47,10 @@
     "accept_handover_hours": 24
   },
   "wake": {
-    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only assign items for the session's agent:<session id> label. The helper itself is in the machine file, not here.",
-    "endpoint": "notifications"
+    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only assign items for the session's agent:<session id> label. The helper itself is in the machine file, not here. scripts/assign-wake-loop.mjs polls it every interval_seconds and writes each new item once to the session's wake file; max_cycles 0 means until its stop file exists.",
+    "endpoint": "notifications",
+    "interval_seconds": 60,
+    "max_cycles": 0
   },
   "roles": {
     "from_area_label": true,
