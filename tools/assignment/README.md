@@ -24,6 +24,17 @@ The state folder (`local.state_dir` in the settings) and the caches under it sit
 
 The record is pushed only through the machine's authorised helper, the one named in its own file. A raw git credential is never used.
 
+## Wake filter for session-keyed assignment
+
+Ruling (operator, 2026-12-23): agent instances do not get their own GitHub accounts. Thousands of agents share one account. An agent may use the notification stream of any account it can log in as, and filter from there, but may not claim an account of its own. Identity is the session identifier, carried as the label `agent:<session id>` on the work item and in its Next actor field. Assignment uses the shared account. Wake is a filter over that account's notification stream.
+
+`scripts/assign-wake.mjs` implements the filter. Its inputs:
+
+- `filterWake(items, session)`: `items` is the notification list (an array of objects with `reason` and `subject.labels`), and `session` is the session identifier. It returns the items whose `reason` is exactly `assign` and whose subject carries the label `agent:<session id>` exactly. A malformed item, or a list that is not an array, is refused with an error and matches nothing. A session identifier that is not a plain identifier is refused.
+- `readWake({ helper, endpoint, session, cwd })`: calls `<helper> api <endpoint>` with no shell and filters the output. `helper` is the machine's `github_helper` from its own file. `endpoint` is `wake.endpoint` in `config/assignment.json`, which is `notifications`. A helper that starts with `git` is refused.
+
+The label and the endpoint are settings or inputs, never values written into the code for one session or one machine. The shape of a real notification from GitHub has not been checked against this filter: the fixtures are invented, and a reviewer who runs it against the live endpoint should record what the subject carries.
+
 ## Running the tests
 
 The tests are `scripts/*.test.mjs`. They create temporary folders and call git. Run them in an isolated container with bind mounts only, not on a host.
