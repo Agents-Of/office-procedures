@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 
 const LABEL_PREFIX = 'agent:';
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
+const API = 'https://api.github.com/';
+const ISSUE_OR_PULL = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
 
 // The label that names one session. A value that is not a plain identifier is refused, so a colon or a space can never
 // make one session's label match another's.
@@ -24,15 +26,16 @@ const labelNames = (subject, at) => {
   });
 };
 
-// Every item is checked before any is matched. A list with one malformed item yields no match at all.
+// Every item is checked before any is matched. A list with one malformed item yields no match at all. Only an assign
+// item needs labels: a live notification carries none, and the reader resolves them before this filter runs.
 const checkItem = (item, at) => {
   if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`notification ${at} is not an object`);
   if (typeof item.reason !== 'string') throw new Error(`notification ${at} has no reason`);
   if (!item.subject || typeof item.subject !== 'object') throw new Error(`notification ${at} has no subject`);
-  labelNames(item.subject, at);
+  if (item.reason === 'assign') labelNames(item.subject, at);
 };
 
-// Returns the items that assign this session: reason exactly "assign", and the session's label exactly, in the subject.
+// Pure: no I/O. Returns the items that assign this session: reason exactly "assign", and the session's label exactly.
 export const filterWake = (items, session) => {
   const want = sessionLabel(session);
   if (!Array.isArray(items)) throw new Error('the notification list is not an array');
@@ -60,13 +63,19 @@ export const helperOf = (machine) => {
   return helper;
 };
 
-// Reads the notification stream through the helper, as `<helper> api <endpoint>`, and filters it for one session.
-// No shell is used, so the endpoint and the session identifier are passed as arguments and never interpreted.
-export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
+// The API path of a notification's issue or pull request, for its labels. A pull request's labels are read from its
+// issue. A subject URL that is not an issue or pull request on api.github.com is refused.
+export const issuePathOf = (url) => {
+  const path = typeof url === 'string' && url.startsWith(API) ? url.slice(API.length) : null;
+  if (path === null || !ISSUE_OR_PULL.test(path)) throw new Error('the subject has no issue or pull request URL');
+  return path.replace(/\/pulls\//, '/issues/');
+};
+
+// One call through the helper, with no shell: the arguments are passed as an array and never interpreted.
+const callHelper = (helper, args, cwd, seconds) => {
   const [cmd, ...first] = helper;
-  let out;
   try {
-    out = execFileSync(cmd, [...first, 'api', endpoint], {
+    return execFileSync(cmd, [...first, ...args], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,9 +83,28 @@ export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
       maxBuffer: 1 << 26,
     });
   } catch (e) {
-    throw Object.assign(new Error('the notification read failed'), {
+    return Object.assign(new Error('the GitHub read failed'), {
       stderr: `${e.stderr || ''}${e.stdout || ''}`.trim() || e.message,
     });
   }
-  return filterWake(JSON.parse(out), session);
+};
+
+// Reads the notification stream through the helper, as `<helper> api <endpoint>`. Then, for each assign item, a second
+// read of its subject through the same helper resolves the labels, and only then is the pure filter run. A failed label
+// read refuses the whole wake; it never matches.
+export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
+  const first = callHelper(helper, ['api', endpoint], cwd, seconds);
+  if (first instanceof Error) throw Object.assign(new Error('the notification read failed'), { stderr: first.stderr });
+  const items = JSON.parse(first);
+  if (!Array.isArray(items)) throw new Error('the notification list is not an array');
+  const resolved = items.map((item, at) => {
+    if (!item || typeof item !== 'object' || item.reason !== 'assign') return item;
+    const path = issuePathOf(item.subject?.url);
+    const body = callHelper(helper, ['api', path], cwd, seconds);
+    if (body instanceof Error) throw Object.assign(new Error(`label read failed for notification ${at}`), { stderr: body.stderr });
+    const parsed = JSON.parse(body);
+    if (!parsed || !Array.isArray(parsed.labels)) throw new Error(`label read for notification ${at} has no label list`);
+    return { ...item, subject: { ...item.subject, labels: parsed.labels } };
+  });
+  return filterWake(resolved, session);
 };

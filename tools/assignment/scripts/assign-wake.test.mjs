@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
+import { filterWake, helperOf, issuePathOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -75,15 +75,15 @@ const stubHelper = (fixtures, want = 'api notifications') => {
 };
 
 test('the reader calls the helper with api and the endpoint, then keeps only the matching item', () => {
-  const other = item({ id: 'n-other', subject: { title: 'x', type: 'Issue', labels: [`agent:${OTHER}`] } });
-  const mention = item({ id: 'n-mention', reason: 'mention' });
-  const hit = item({ id: 'n-match' });
-  const got = readWake({
-    helper: stubHelper([hit, mention, other]),
-    endpoint: 'notifications',
-    session: ME,
-    cwd: tmpdir(),
+  const other = live('n-other', 'assign', 'https://api.github.com/repos/invented-org/invented-repo/issues/8');
+  const hit = live('n-match', 'assign');
+  const mention = live('n-mention', 'mention');
+  const helper = stubMap({
+    'api notifications': { body: [hit, mention, other] },
+    [`api ${ISSUE_PATH}`]: { body: { labels: [{ name: `agent:${ME}` }] } },
+    'api repos/invented-org/invented-repo/issues/8': { body: { labels: [{ name: `agent:${OTHER}` }] } },
   });
+  const got = readWake({ helper, endpoint: 'notifications', session: ME, cwd: tmpdir() });
   assert.deepEqual(got.map((x) => x.id), ['n-match']);
 });
 
@@ -98,6 +98,65 @@ test('the endpoint comes from settings, and a value that is not a plain API path
   assert.equal(wakeEndpoint({ wake: { endpoint: 'notifications' } }), 'notifications');
   assert.throws(() => wakeEndpoint({}), /no wake endpoint/);
   assert.throws(() => wakeEndpoint({ wake: { endpoint: 'notifications; rm -rf x' } }), /no wake endpoint/);
+});
+
+// A live notification carries no labels: only a reason, an id and a subject with its API URL. Invented org and repo.
+const ISSUE_URL = 'https://api.github.com/repos/invented-org/invented-repo/issues/7';
+const ISSUE_PATH = 'repos/invented-org/invented-repo/issues/7';
+const live = (id, reason, url = ISSUE_URL) => ({ id, reason, subject: { title: 'Invented task', type: 'Issue', url } });
+
+// A stub helper that answers each exact argument line from a map. An unknown line exits 3; a failing line exits 1.
+const stubMap = (map) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wake-'));
+  const stub = join(dir, 'stub.mjs');
+  writeFileSync(
+    stub,
+    `const map = ${JSON.stringify(map)};\n` +
+      `const key = process.argv.slice(2).join(' ');\n` +
+      `if (!(key in map)) { console.error('unexpected arguments'); process.exit(3); }\n` +
+      `if (map[key].fail) { console.error('denied'); process.exit(1); }\n` +
+      `console.log(JSON.stringify(map[key].body));\n`,
+  );
+  return [process.execPath, stub];
+};
+
+test('a live assign item with no labels key is matched after the reader resolves its labels', () => {
+  const helper = stubMap({
+    'api notifications': { body: [live('n-live', 'assign')] },
+    [`api ${ISSUE_PATH}`]: { body: { labels: [{ name: `agent:${ME}` }] } },
+  });
+  const got = readWake({ helper, endpoint: 'notifications', session: ME, cwd: tmpdir() });
+  assert.deepEqual(got.map((x) => x.id), ['n-live']);
+});
+
+test('the reader resolves labels only for assign items, and a resolved label for another session does not match', () => {
+  // Only the issue path is in the map: a read for any other item would exit 3 and fail the whole call.
+  const helper = stubMap({
+    'api notifications': { body: [live('n-mention', 'mention'), live('n-other', 'assign')] },
+    [`api ${ISSUE_PATH}`]: { body: { labels: [{ name: `agent:${OTHER}` }] } },
+  });
+  assert.deepEqual(readWake({ helper, endpoint: 'notifications', session: ME, cwd: tmpdir() }), []);
+});
+
+test('an assign item whose label read fails refuses the whole wake and matches nothing', () => {
+  const helper = stubMap({
+    'api notifications': { body: [live('n-denied', 'assign')] },
+    [`api ${ISSUE_PATH}`]: { fail: true },
+  });
+  assert.throws(() => readWake({ helper, endpoint: 'notifications', session: ME, cwd: tmpdir() }), /label read failed/);
+});
+
+test('the pure filter refuses an assign item that has no labels yet, so unresolved labels never match', () => {
+  assert.throws(() => filterWake([live('n-raw', 'assign')], ME), /has no label list/);
+  assert.deepEqual(filterWake([live('n-raw', 'mention')], ME), []);
+});
+
+test('a subject that is not an issue or pull request URL on api.github.com is refused', () => {
+  assert.equal(issuePathOf(ISSUE_URL), ISSUE_PATH);
+  assert.equal(issuePathOf('https://api.github.com/repos/invented-org/invented-repo/pulls/9'), 'repos/invented-org/invented-repo/issues/9');
+  assert.throws(() => issuePathOf('https://example.invalid/repos/a/b/issues/1'), /no issue or pull request URL/);
+  assert.throws(() => issuePathOf('https://api.github.com/repos/a/b/commits/1'), /no issue or pull request URL/);
+  assert.throws(() => issuePathOf(undefined), /no issue or pull request URL/);
 });
 
 test('the helper comes from the machine file, and a helper that starts with git is refused', () => {

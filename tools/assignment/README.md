@@ -31,9 +31,9 @@ Ruling (operator, 2026-12-23): agent instances do not get their own GitHub accou
 `scripts/assign-wake.mjs` implements the filter. Its inputs:
 
 - `filterWake(items, session)`: `items` is the notification list (an array of objects with `reason` and `subject.labels`), and `session` is the session identifier. It returns the items whose `reason` is exactly `assign` and whose subject carries the label `agent:<session id>` exactly. A malformed item, or a list that is not an array, is refused with an error and matches nothing. A session identifier that is not a plain identifier is refused.
-- `readWake({ helper, endpoint, session, cwd })`: calls `<helper> api <endpoint>` with no shell and filters the output. `helper` is the machine's `github_helper` from its own file. `endpoint` is `wake.endpoint` in `config/assignment.json`, which is `notifications`. A helper that starts with `git` is refused.
+- `readWake({ helper, endpoint, session, cwd })`: calls `<helper> api <endpoint>` with no shell. A live notification carries no labels, so for each `assign` item the reader makes a second read of the item's subject URL (an issue or pull request on api.github.com) through the same helper, takes the labels from that read, and only then runs the pure filter. A failed label read refuses the whole wake. `helper` is the machine's `github_helper` from its own file. `endpoint` is `wake.endpoint` in `config/assignment.json`, which is `notifications`. A helper that starts with `git` is refused.
 
-The label and the endpoint are settings or inputs, never values written into the code for one session or one machine. The shape of a real notification from GitHub has not been checked against this filter: the fixtures are invented, and a reviewer who runs it against the live endpoint should record what the subject carries.
+The label and the endpoint are settings or inputs, never values written into the code for one session or one machine. The fixtures are invented. A live notification has no `subject.labels`, which the reader resolves from the subject URL as described above; a reviewer who runs it against the live endpoint should record the shape it receives.
 
 ## Running the tests
 
