@@ -47,10 +47,10 @@ node scripts/assign-wake-loop.mjs --session <wake key> [--cycles <n>] [--echo]
 
 `--echo` also prints each new wake line to stdout once it is in the wake file, so a watch can stream the loop instead of tailing the file. The loop takes a lock, `loop.lock` in the key's folder, and refuses to start while another loop for the same key lives; a lock left by a dead loop is replaced. It stops after `wake.max_cycles` cycles (0 means until stopped) or when the session's `STOP` file exists. `--cycles` overrides the bound for one run. A missing or invalid setting is refused, never defaulted.
 
-
 ## Wake watch
 
 `scripts/assign-wake-watch.mjs --session <wake key>` prints each complete line of the key's wake file after the saved read offset (`read.offset`, beside the wake file), then moves the offset past it. A line written while no watch ran is delivered at the next start. It takes its own lock (`watch.lock`), reads every `wake.watch_interval_seconds`, and stops at the key's `STOP` file. `--pending` prints the unread count and the arming command and exits, for a session start-up hook. How the loop and the watch keep an unattended instance awake is in `../../docs/wake-protocol.md`, section "Staying awake with no human".
+
 ## Running the tests
 
 The tests are `scripts/*.test.mjs`. They create temporary folders and call git. Run them in an isolated container with bind mounts only, not on a host.

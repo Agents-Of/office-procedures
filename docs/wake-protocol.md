@@ -66,6 +66,8 @@ The steps above keep the loop alive only while its watch lives: the watch expire
    - **Session start.** A session start-up hook runs `node scripts/assign-wake-watch.mjs --session <wake key> --pending`. It prints the number of unread wake lines and the arming command into the new session, so a restart or an account switch re-arms the watch and sees what arrived meanwhile. The hook lives in the machine's own agent settings, not in this tree.
 4. **Keep the checkout current.** The loop and the watch run from a checkout of this repository. A checkout made before `main` was rewritten on 2026-12-24 cannot fast-forward and keeps running old code, which refuses a wake key with underscores. After confirming it holds no local changes, reset it to `origin/main`, or clone it again.
 
+Not verified on a real machine: the scheduler entry, the start-up hook and the live wake in this mode. Each is recorded as a gap until a machine runs it.
+
 Use one mode per wake key: either the loop under the watch with `--echo` (instance steps 1 to 5), or the service and the offset watch (this section). The loop's lock refuses a second loop either way.
 
 ## Known limits
