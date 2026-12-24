@@ -89,17 +89,6 @@ No PR merges without a real, posted review comment against the actual diff —
 same rigor whether the reviewer is on this account or a different one.
 Chat approval ("looks good") is not a review.
 
-### PFM Codex ↔ Claude same-account review record
-
-Within PlayFieldMultiplier, red-team Codex and blue-team Claude agents may use
-a permanent same-account, comment-based PR review. The comment is a valid
-review gate only if it identifies the author and reviewer card identities,
-their distinct harness/team roles, the exact reviewed head SHA, an explicit
-`APPROVE` or `REQUEST_CHANGES` outcome, and concrete diff/test evidence.
-Native GitHub approval is not implied or claimed. This record never waives
-independent reviewer cognition, actual diff review, checks, merge authorization,
-or any human/product gate.
-
 ## 7. Trust but verify — always
 
 A claim of "done," "fixed," "tests passing," or "verified" is not evidence
@@ -156,14 +145,13 @@ this finding invisible or unfindable, it needs its own issue number. A
 comment that is purely conversational — an ack, a status ping, a short
 clarifying question — needs no rollup.
 
-Real example this rule is written from: a reviewer's comment on
-`PlayFieldMultiplier/LeagueOS#133` flagged a non-idempotent test fixture and
-three uncovered acceptance-criteria axes on the parent story (`#126`). The
-fixture defect became its own real issue, `#137`. The three acceptance axes
-were already independently decomposed into live child tasks (`#134`, `#135`,
-`#136`) — check for that decomposition before opening a new issue for a
-finding; a rolled-up finding that duplicates an existing tracked item is the
-same failure mode this rule exists to prevent, just one level up.
+Real example this rule is written from: a reviewer's comment on a pull request
+flagged a non-idempotent test fixture and three uncovered acceptance-criteria
+axes on a parent story. The fixture defect became its own real issue. The
+three acceptance axes were already independently decomposed into live child
+tasks; check for that decomposition before opening a new issue for a finding.
+A rolled-up finding that duplicates an existing tracked item is the same
+failure mode this rule exists to prevent, just one level up.
 
 ## 13. An A2A notification is not the message — poll for the real content
 
@@ -233,10 +221,10 @@ tracked and cleaned up separately.
 
 ## 16. Windows Docker Desktop failure: recover through the native WSL engine
 
-On Victor's workstation, Docker Desktop is not the dependable local runtime.
+On a Windows workstation, Docker Desktop is not the dependable local runtime.
 After a reboot it can repeatedly fail while starting its inference manager,
 with an error mentioning
-`C:\\Users\\victorb\\AppData\\Local\\Docker\\run\\dockerInference` and a
+`C:\\Users\\<user>\\AppData\\Local\\Docker\\run\\dockerInference` and a
 file that cannot be accessed. That message is a runtime boundary, not an
 application failure. Do not keep restarting Desktop, use "Reset to factory
 defaults," delete Docker volumes, or change application code to work around
@@ -249,20 +237,19 @@ work. At the beginning of a coding turn that needs WordPress, Compose, or any
 other container, run the checked-in recovery helper first:
 
 ```powershell
-& .\scripts\ensure-leagueos-docker.ps1 -Distro LeagueOS
-if ($LASTEXITCODE -ne 0) { throw 'LeagueOS WSL Docker is unavailable; stop and report the exact output.' }
+& <recovery-helper> -Distro <distro>
+if ($LASTEXITCODE -ne 0) { throw 'WSL Docker is unavailable; stop and report the exact output.' }
 ```
 
-Run it from this office-procedures checkout, or invoke it by absolute path if
-the agent's starting folder is another worktree. The helper only starts the
-selected `LeagueOS` or `LeagueOS_Red` distro's Docker service and verifies it; it does not reset
+Run it from the checkout that provides the helper, or invoke it by absolute path
+if the agent's starting folder is another worktree. The helper only starts the
+selected `<distro>` distro's Docker service and verifies it; it does not reset
 Desktop, remove files, prune volumes, or change application code.
 
 Do not use a successful `docker` client version as proof that the engine is
 available. The Windows client can be installed while its Desktop server is
-dead. The only accepted engine checks for this machine are `wsl -d LeagueOS
--- docker info` or `wsl -d LeagueOS_Red -- docker info` (or the helper's
-equivalent).
+dead. The accepted engine check is `wsl -d <distro> -- docker info` for each approved
+distro (or the helper's equivalent).
 
 Run the following checks from PowerShell after a reboot or whenever the
 Desktop engine is unavailable:
@@ -270,21 +257,21 @@ Desktop engine is unavailable:
 ```powershell
 docker info
 wsl -l -v
-wsl -d LeagueOS -- docker info
-wsl -d LeagueOS_Red -- docker info
-wsl -d LeagueOS -- docker compose version
+wsl -d <distro> -- docker info
+wsl -d <distro-2> -- docker info
+wsl -d <distro> -- docker compose version
 ```
 
 The first command may show a healthy Docker CLI followed by a missing
 `dockerDesktopLinuxEngine`; that is expected evidence to stop using the
-Desktop context. Select exactly one approved LeagueOS distro for a task. If
+Desktop context. Select exactly one approved distro for a task. If
 the daemon is not active, check and start only that service inside the
 selected distro:
 
 ```powershell
-wsl -d <LeagueOS-or-LeagueOS_Red> -- systemctl is-active docker
-wsl -d <LeagueOS-or-LeagueOS_Red> -u root -- systemctl start docker
-wsl -d <LeagueOS-or-LeagueOS_Red> -- docker info
+wsl -d <approved-distro> -- systemctl is-active docker
+wsl -d <approved-distro> -u root -- systemctl start docker
+wsl -d <approved-distro> -- docker info
 ```
 
 If both approved distros are absent or these commands fail, record the exact output and hand
@@ -294,19 +281,19 @@ do not silently switch Docker contexts.
 
 ### Run the real worktree through WSL
 
-Invoke Compose inside the selected LeagueOS distro so the command cannot accidentally target Docker
+Invoke Compose inside the selected distro so the command cannot accidentally target Docker
 Desktop. Use a native checkout owned by that distro; do not convert a Windows
 `C:\` checkout into `/mnt/c` or bind-mount it through the WSL 9P bridge. The
-current runtime matrix uses `/var/lib/leagueos/staging` for staging and
-`/var/lib/leagueos/candidate` for candidate validation. Verify the repository
+current runtime matrix uses `/var/lib/<product>/staging` for staging and
+`/var/lib/<product>/candidate` for candidate validation. Verify the repository
 and rendered Compose configuration before starting services:
 
 ```powershell
-$distro = 'LeagueOS' # or LeagueOS_Red, selected once for this task
-$wslRepo = '/var/lib/leagueos/staging' # or /var/lib/leagueos/candidate
+$distro = '<distro>' # or <distro-2>, selected once for this task
+$wslRepo = '/var/lib/<product>/staging' # or /var/lib/<product>/candidate
 ```
 
-The shared LeagueOS grid is managed infrastructure. In **managed-grid mode**,
+The shared grid is managed infrastructure. In **managed-grid mode**,
 inspect the existing project and containers, but do not run `docker compose up`
 or recreate them:
 
@@ -315,8 +302,8 @@ wsl -d $distro -- bash -lc "cd '$wslRepo' && docker compose config"
 wsl -d $distro -- docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Image}}'
 ```
 
-The grid owns fixed host-port ranges: blue/shared services use `8207-8210`
-and red services use `8307-8310`. A Compose project name alone does not isolate
+The grid owns fixed host-port ranges, one range per team, as recorded in the
+grid's own configuration. A Compose project name alone does not isolate
 fixed host ports, container names, external volumes, or shared networks.
 
 In **isolated-lab mode**, use a separate native checkout and an explicit
@@ -332,7 +319,7 @@ containers and HTTP 200 responses are not acceptance evidence.
 ### Responsibility boundary
 
 Every coding agent is responsible for detecting the Desktop failure, selecting
-one approved LeagueOS distro for its own work, and leaving exact blocker evidence if both are not
+one approved distro for its own work, and leaving exact blocker evidence if both are not
 available. The local DevOps/operator lane is responsible for repairing or
 reprovisioning the workstation runtime and for any Desktop configuration
 changes. No coding agent should repair a Desktop lock by destroying shared
@@ -343,7 +330,7 @@ Docker state or by changing product code.
 The recovery helper is intentionally the first step again after every system
 reboot. Do not wait for Docker Desktop to finish starting, and do not click
 "Reset to factory defaults". Once the helper passes, run Compose through the
-same selected LeagueOS distro and use a unique project name for the worktree. When the work
+same selected distro and use a unique project name for the worktree. When the work
 is complete, record the WSL engine check, mounted worktree commit, and browser
 URL in the task evidence.
 
@@ -362,7 +349,7 @@ not create a `groomed` opposite label.
 
 Only parented, Ready items may be selected for implementation. At claim time,
 the dispatcher must set one unambiguous owner and move the same item to
-`In Progress` on the LeagueOS ENG board. An assignee without execution status,
+`In Progress` on the ENG board. An assignee without execution status,
 or execution status without an owner, is an invalid state that the next PMO
 pass must repair.
 
@@ -384,7 +371,7 @@ the structured mutation is the evidence.
 
 ## 18. Shared office contract
 
-AO_PFM worker agents, KPFM manager agents, reviewers, and PMO agents must load
+Worker agents, manager agents, reviewers, and PMO agents must load
 this file before shared-board or shared-branch work. The worker office owns
 implementation and tests; the manager office owns routing, integration, and
 board flow; PMO stewardship owns decomposition and acceptance. Those are
