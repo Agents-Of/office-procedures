@@ -2,7 +2,7 @@
 // wake file, one JSON line per item. It never sends a message into a session: delivery is the orchestrator's separate step.
 // Ruling (operator, 2026-12-23): agent instances hold no GitHub accounts; the shared account's notification stream is read
 // through the machine's helper and filtered by the session label. Interval and cycle bound come from config/assignment.json.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
@@ -11,7 +11,64 @@ import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './as
 export const wakePaths = (stateRoot, session) => {
   sessionLabel(session);
   const dir = join(stateRoot, 'wake', session);
-  return { dir, cursor: join(dir, 'cursor.json'), wake: join(dir, 'wake.jsonl'), stop: join(dir, 'STOP') };
+  return {
+    dir,
+    cursor: join(dir, 'cursor.json'),
+    wake: join(dir, 'wake.jsonl'),
+    stop: join(dir, 'STOP'),
+    lock: join(dir, 'loop.lock'),
+  };
+};
+
+// Whether a process id is alive. Signal 0 tests without signalling; EPERM means it lives under another user.
+export const processAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+const readLock = (path) => {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new Error(`the lock file is not valid: ${path}`);
+  }
+  if (!doc || !Number.isInteger(doc.pid) || doc.pid < 1) throw new Error(`the lock file is not valid: ${path}`);
+  return doc;
+};
+
+// One loop per wake key. The lock is created exclusively, so two starts cannot both take it. A lock whose process lives
+// refuses the start; a lock whose process died (a watch killed on expiry leaves one) is replaced. A lock that is not the
+// expected shape is refused, never replaced, so a human can see it.
+export const acquireLock = ({ paths, pid, isAlive = processAlive, now = new Date().toISOString() }) => {
+  mkdirSync(paths.dir, { recursive: true });
+  const body = `${JSON.stringify({ pid, started_at: now })}\n`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(paths.lock, body, { flag: 'wx' });
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    const held = readLock(paths.lock);
+    if (isAlive(held.pid)) throw new Error(`a wake loop for this key is already running (process ${held.pid})`);
+    unlinkSync(paths.lock);
+  }
+  throw new Error('another start took the lock first');
+};
+
+// Removes the lock only if this process holds it.
+export const releaseLock = ({ paths, pid }) => {
+  if (!existsSync(paths.lock)) return;
+  try {
+    if (readLock(paths.lock).pid === pid) unlinkSync(paths.lock);
+  } catch {
+    // A lock this process cannot read is not its own; leave it.
+  }
 };
 
 // One delivery key per notification: its thread id and its updated_at. A new assignment on the same thread has a new
@@ -133,15 +190,23 @@ export const main = async (argv) => {
   const endpoint = wakeEndpoint(settings);
   const paths = wakePaths(stateRoot, args.session);
   const read = () => readWake({ helper, endpoint, session: args.session, cwd: toolRoot });
-  const log = await runLoop({
-    read,
-    session: args.session,
-    paths,
-    intervalSeconds,
-    maxCycles: args.cycles ?? maxCycles,
-    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
-    emit: args.echo ? (row) => console.log(row) : null,
-  });
+  acquireLock({ paths, pid: process.pid });
+  const release = () => releaseLock({ paths, pid: process.pid });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { release(); process.exit(130); });
+  let log;
+  try {
+    log = await runLoop({
+      read,
+      session: args.session,
+      paths,
+      intervalSeconds,
+      maxCycles: args.cycles ?? maxCycles,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+      emit: args.echo ? (row) => console.log(row) : null,
+    });
+  } finally {
+    release();
+  }
   const delivered = log.reduce((n, c) => n + c.delivered, 0);
   console.log(`cycles=${log.length} delivered=${delivered}`);
 };

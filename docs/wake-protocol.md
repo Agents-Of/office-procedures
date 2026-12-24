@@ -19,7 +19,7 @@ This document composes mechanisms that already exist. It does not restate them:
 ## Sender: to wake an instance
 
 1. Put the work in an issue or pull request body. The wake only points at it (rule 13).
-2. Add the label `agent:<wake key>`, in the exact case of the wake key. Create the label in that repository if it is missing.
+2. Add the label `agent:<wake key>`, in the exact case of the wake key. GitHub treats label names as equal in any case, but the filter matches exactly, so `agent:meridian_purple_2` never wakes `MERIDIAN_PURPLE_2`. Create the label in that repository if it is missing.
 3. Then assign the item to the watched account. Label first, so the first poll after the assignment already finds the label: the reader resolves labels when it polls.
 4. Assign from any account other than the watched account. GitHub sends no notification for an account's own action, so a self-assignment never wakes anyone (issue 23, PR 24 end-to-end).
 5. To wake the instance again on the same item, unassign and assign again. The new notification has a new `updated_at`, so the loop delivers it once more.
@@ -38,10 +38,15 @@ The watched account is a machine value and stays out of this tree. The instance 
 
    The loop prints a line only after it is in the wake file, so the watch never skips a line written before it started, and the loop lives exactly as long as the watch. Do not start the loop detached and tail its file: on 2026-12-24 that left a gap in which a line was written but not shown, and stopping the watch killed the detached loop anyway.
 2. The wake file is the record, not the delivery: `state/assign/wake/<wake key>/wake.jsonl` under `tools/assignment`, because `local.state_dir` in `config/assignment.json` is `state/assign`. The cursor and the `STOP` file sit beside it.
-3. One watch per wake key. Before arming, check that no other watch or loop for the key is running (two loops for one key were found on 2026-12-23). The cursor stops a second loop from delivering twice, but it doubles the reads.
+3. One loop per wake key. The loop takes a lock, `loop.lock` in the key's state folder, holding its process id. A second start for the same key refuses while that process lives, so re-running the arming command never starts a second loop (two were found running on 2026-12-23). A lock left by a loop that died, such as one killed when its watch expired, is replaced at the next start. If the start refuses, a watch for the key is already armed: use it, or stop it first.
 4. On each wake line: open `subject.url`, read the item body, and act on it in the same turn (rule 13). Answer through repository content: a pull request, a review, or the item's status. Not a comment on an issue.
-5. Re-arm. Monitor expires after 30 minutes, which stops the loop, and posts one notice into the session. That notice is the trigger to run the same command again. A wake that lands while no loop runs stays in the notification stream while it is unread, and the next loop delivers it. So a late re-arm delays a wake; it loses one only if someone marks the notification read first (open item 6).
+5. Re-arm. Monitor expires after 30 minutes, which stops the loop, and posts one notice into the session. That notice is the trigger to run the same command again. A wake that lands while no loop runs stays in the notification stream while it is unread, and the next loop delivers it. So a late re-arm delays a wake; it loses one only if someone marks the notification read first (open item 4).
 6. Restart or account switch. Nothing changes for senders: the wake key is the instance name, and the watched account belongs to the machine. The new session arms the same command at start. Put that command in the instance's start-up instructions, so the re-arm does not depend on the session remembering it.
+
+## Known limits
+
+- A line that the loop has echoed to a watch is marked delivered. If the watch is killed before the session reads that line, it is not echoed again. The line stays in the wake file, so a session that re-arms after a crash reads the file's last lines once.
+- A process that was killed but not yet reaped by its parent still reads as alive, so a start in that moment refuses. Starting again a moment later succeeds.
 
 ## Recording results
 
@@ -57,12 +62,11 @@ A cloud session (Claude Duet, Claude Code on the web) has no Monitor. A cloud th
 
 These are proposals, not decisions:
 
-1. **Where senders find the watched account.** The instance records its wake key and watched account in its access-controlled owner registry entry, where native handles belong under the work-state and agent-routing contract at the top of `OFFICE-PROCEDURES.md`. Owner: the instance. Item 3 would make this unnecessary.
-2. **One loop per key.** The loop writes a lock with its process id in the key's state folder, and a second start for the same key refuses while that process lives. This turns instance step 3 from a check into a guarantee. Owner: the assignment tool's maintainers.
-3. **Actor-independent wake.** Read `labeled` events for `agent:<wake key>` instead of notifications. Then a sender only labels, any account wakes the instance (the watched account included), and senders no longer need to know the watched account. It costs one read per watched repository per cycle, so it needs a list of repositories as a setting.
-4. **Carried from the PR 24 review:** a per-cycle retry on a failed read, and pruning of the cursor.
-6. **Read notifications too.** The reader asks for unread notifications only (`wake.endpoint` is `notifications`). Anyone using the watched account can mark a notification read, for example by opening the item on github.com, and that wake is then never seen. Setting the endpoint to `notifications?all=true` closes this at the cost of larger reads. It is a settings change by reviewed pull request, not a code change.
-7. **Layer.** If a second tool needs the reader or the loop, move them to Tools-Of and cite them from here.
+1. **Where senders find the watched account.** The instance records its wake key and watched account in its access-controlled owner registry entry, where native handles belong under the work-state and agent-routing contract at the top of `OFFICE-PROCEDURES.md`. Owner: the instance. Item 2 would make this unnecessary.
+2. **Actor-independent wake.** Read `labeled` events for `agent:<wake key>` instead of notifications. Then a sender only labels, any account wakes the instance (the watched account included), and senders no longer need to know the watched account. It costs one read per watched repository per cycle, so it needs a list of repositories as a setting.
+3. **Carried from the PR 24 review:** a per-cycle retry on a failed read, and pruning of the cursor.
+4. **Read notifications too.** The reader asks for unread notifications only (`wake.endpoint` is `notifications`). Anyone using the watched account can mark a notification read, for example by opening the item on github.com, and that wake is then never seen. Setting the endpoint to `notifications?all=true` closes this at the cost of larger reads. It is a settings change by reviewed pull request, not a code change.
+5. **Layer.** If a second tool needs the reader or the loop, move them to Tools-Of and cite them from here.
 
 ---
 
