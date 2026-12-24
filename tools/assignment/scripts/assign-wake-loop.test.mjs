@@ -192,3 +192,13 @@ test('the liveness check sees this process alive and a finished child dead', () 
   const child = spawnSync(process.execPath, ['-e', '0']);
   assert.equal(processAlive(child.pid), false);
 });
+
+test('a cycle given wake reasons delivers a labelled review request', async () => {
+  const dir = fresh();
+  const asked = item({ id: 'n-review', reason: 'review_requested' });
+  const none = await runCycle({ read: async () => [asked], session: ME, paths: stateOf(dir), cycle: 1, now: 't1' });
+  assert.equal(none.delivered, 0);
+  const out = await runCycle({ read: async () => [asked], session: ME, paths: stateOf(dir), cycle: 2, now: 't2', reasons: ['assign', 'review_requested'] });
+  assert.equal(out.delivered, 1);
+  assert.equal(JSON.parse(lines(stateOf(dir).wake)[0]).reason, 'review_requested');
+});
