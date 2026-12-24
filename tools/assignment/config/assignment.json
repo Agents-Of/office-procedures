@@ -46,6 +46,10 @@
     "extend_needs_progress": true,
     "accept_handover_hours": 24
   },
+  "wake": {
+    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only assign items for the session's agent:<session id> label. The helper itself is in the machine file, not here.",
+    "endpoint": "notifications"
+  },
   "roles": {
     "from_area_label": true,
     "engineer": "mr2-{area}-engineer",
