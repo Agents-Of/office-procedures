@@ -50,6 +50,6 @@ the steward records the finding. History is handled by step 4 and the owner's de
 
 ## Source
 
-Operator direction, 2026-12-23: a repository is public when any agent on any machine could use it; it is private when
-it is only about specific agents on specific machines; rewrite to keep the public public and the private private, and
-do not sacrifice shared knowledge for convenience in segmentation.
+Operator direction, 2026-12-23: decide by audience. A unit is public when any agent on any machine could use it, and
+private when it is only about specific agents or machines. Material that is both is split by function, not by
+repository. Do not sacrifice shared knowledge for convenience in segmentation.
