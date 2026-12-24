@@ -55,7 +55,7 @@ test('a submit writes the review records the policy returns', async () => {
   setPolicy({
     reviewRecords: (w, s, r, event) =>
       event === 'submit'
-        ? [{ key: `${keyOf(r)}+review`, repo: r.repo, issue: r.issue, kind: 'review', status: 'open', epoch: 0, ready: true }]
+        ? [{ key: `${keyOf(r)}+review`, repo: r.repo, issue: r.issue, kind: 'review', status: 'open', epoch: 0 }]
         : undefined,
   });
   try {
