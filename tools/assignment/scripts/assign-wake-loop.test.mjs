@@ -1,0 +1,112 @@
+// The poll loop around the wake reader: one delivery per item, a bounded run, and a checked cursor. Every fixture is invented.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loopSettings, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+
+const ME = 'sess-0001-invented';
+const OTHER = 'sess-0002-invented';
+const item = (over = {}) => ({
+  id: 'n-1',
+  reason: 'assign',
+  updated_at: '2026-12-23T10:00:00Z',
+  subject: { title: 'Invented task', type: 'Issue', url: 'https://api.github.com/repos/o/r/issues/1', labels: [{ name: `agent:${ME}` }] },
+  ...over,
+});
+const fresh = () => mkdtempSync(join(tmpdir(), 'wake-loop-'));
+const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+const stateOf = (dir) => wakePaths(dir, ME);
+
+test('one cycle writes the one matching item to the wake file', async () => {
+  const dir = fresh();
+  const read = async () => [item({ id: 'n-match' })];
+  const out = await runCycle({ read, session: ME, paths: stateOf(dir), cycle: 1, now: '2026-12-23T10:01:00Z' });
+  assert.equal(out.delivered, 1);
+  const rows = lines(stateOf(dir).wake).map((l) => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, 'n-match');
+  assert.equal(rows[0].cycle, 1);
+});
+
+test('a second cycle with the same item adds nothing (delivered once)', async () => {
+  const dir = fresh();
+  const read = async () => [item({ id: 'n-match' })];
+  await runCycle({ read, session: ME, paths: stateOf(dir), cycle: 1, now: 't1' });
+  const second = await runCycle({ read, session: ME, paths: stateOf(dir), cycle: 2, now: 't2' });
+  assert.equal(second.delivered, 0);
+  assert.equal(lines(stateOf(dir).wake).length, 1);
+});
+
+test('the same thread with a new updated_at is delivered again (a new assignment)', async () => {
+  const dir = fresh();
+  await runCycle({ read: async () => [item({ id: 'n-same' })], session: ME, paths: stateOf(dir), cycle: 1, now: 't1' });
+  const again = item({ id: 'n-same', updated_at: '2026-12-23T11:00:00Z' });
+  const out = await runCycle({ read: async () => [again], session: ME, paths: stateOf(dir), cycle: 2, now: 't2' });
+  assert.equal(out.delivered, 1);
+  assert.equal(lines(stateOf(dir).wake).length, 2);
+});
+
+test('an item for another session or a non-assign reason is never written', async () => {
+  const dir = fresh();
+  const other = item({ id: 'n-other', subject: { title: 'x', type: 'Issue', url: 'https://api.github.com/repos/o/r/issues/2', labels: [{ name: `agent:${OTHER}` }] } });
+  const mention = item({ id: 'n-mention', reason: 'mention' });
+  const out = await runCycle({ read: async () => [other, mention], session: ME, paths: stateOf(dir), cycle: 1, now: 't1' });
+  assert.equal(out.delivered, 0);
+  assert.equal(lines(stateOf(dir).wake).length, 0);
+});
+
+test('an item without an id or updated_at is refused and nothing is written', async () => {
+  const dir = fresh();
+  const bad = item({ id: undefined });
+  await assert.rejects(runCycle({ read: async () => [bad], session: ME, paths: stateOf(dir), cycle: 1, now: 't1' }));
+  assert.equal(lines(stateOf(dir).wake).length, 0);
+});
+
+test('a corrupt cursor is refused before anything is written', async () => {
+  const dir = fresh();
+  mkdirSync(stateOf(dir).dir, { recursive: true });
+  writeFileSync(stateOf(dir).cursor, '{"delivered": "not-a-list"}');
+  await assert.rejects(runCycle({ read: async () => [item()], session: ME, paths: stateOf(dir), cycle: 1, now: 't1' }));
+  assert.equal(lines(stateOf(dir).wake).length, 0);
+});
+
+test('the loop runs the configured number of cycles and sleeps between them', async () => {
+  const dir = fresh();
+  let sleeps = 0;
+  const log = await runLoop({
+    read: async () => [item({ id: 'n-loop' })],
+    session: ME,
+    paths: stateOf(dir),
+    intervalSeconds: 60,
+    maxCycles: 3,
+    sleep: async (ms) => { assert.equal(ms, 60000); sleeps += 1; },
+    now: () => 'tick',
+  });
+  assert.equal(log.length, 3);
+  assert.equal(sleeps, 2);
+  assert.equal(lines(stateOf(dir).wake).length, 1);
+});
+
+test('a stop file stops the loop before the next cycle reads', async () => {
+  const dir = fresh();
+  mkdirSync(stateOf(dir).dir, { recursive: true });
+  writeFileSync(stateOf(dir).stop, '');
+  let reads = 0;
+  const log = await runLoop({ read: async () => { reads += 1; return []; }, session: ME, paths: stateOf(dir), intervalSeconds: 60, maxCycles: 5, sleep: async () => {}, now: () => 't' });
+  assert.equal(reads, 0);
+  assert.equal(log.length, 0);
+});
+
+test('the interval and the cycle bound come from settings and are refused when missing or invalid', () => {
+  assert.deepEqual(loopSettings({ wake: { interval_seconds: 60, max_cycles: 0 } }), { intervalSeconds: 60, maxCycles: 0 });
+  assert.throws(() => loopSettings({ wake: { max_cycles: 0 } }));
+  assert.throws(() => loopSettings({ wake: { interval_seconds: 0, max_cycles: 0 } }));
+  assert.throws(() => loopSettings({ wake: { interval_seconds: 60, max_cycles: -1 } }));
+  assert.throws(() => loopSettings({}));
+});
+
+test('a session identifier that is not a plain identifier is refused', () => {
+  assert.throws(() => wakePaths(fresh(), 'bad id with spaces'));
+});
