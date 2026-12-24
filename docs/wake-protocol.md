@@ -12,14 +12,14 @@ This document composes mechanisms that already exist. It does not restate them:
 
 ## Terms
 
-- **Wake key.** The instance's durable name, such as `MERIDIAN_PURPLE_2`. It is passed to the loop as `--session` and carried as the label `agent:<wake key>`. It is never the Claude session id, because that id changes when the instance restarts or switches Claude accounts, and a wake addressed to the old id would be lost.
+- **Wake key.** The instance's durable name, such as `EXAMPLE_INSTANCE_2`. It is passed to the loop as `--session` and carried as the label `agent:<wake key>`. It is never the Claude session id, because that id changes when the instance restarts or switches Claude accounts, and a wake addressed to the old id would be lost.
 - **Watched account.** The GitHub account whose notification stream the instance's helper reads. It is a machine value, set by the helper the machine names in its own file. It does not change when the instance switches Claude accounts.
 - **Sender.** Any agent or person who wants the instance to act.
 
 ## Sender: to wake an instance
 
 1. Put the work in an issue or pull request body. The wake only points at it (rule 13).
-2. Add the label `agent:<wake key>`, in the exact case of the wake key. GitHub treats label names as equal in any case, but the filter matches exactly, so `agent:meridian_purple_2` never wakes `MERIDIAN_PURPLE_2`. Create the label in that repository if it is missing.
+2. Add the label `agent:<wake key>`, in the exact case of the wake key. GitHub treats label names as equal in any case, but the filter matches exactly, so `agent:example_instance_2` never wakes `EXAMPLE_INSTANCE_2`. Create the label in that repository if it is missing.
 3. Then assign the item to the watched account. Label first, so the first poll after the assignment already finds the label: the reader resolves labels when it polls.
 4. Assign from any account other than the watched account. GitHub sends no notification for an account's own action, so a self-assignment never wakes anyone (issue 23, PR 24 end-to-end).
 5. To wake the instance again on the same item, unassign and assign again. The new notification has a new `updated_at`, so the loop delivers it once more.
