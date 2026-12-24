@@ -199,6 +199,32 @@ luck, not a plan. Treat a discovered force-push to a shared branch as a live
 incident: verify via `compare` whether the new tip is `behind` the old one,
 and if so, recover the old SHA onto the branch before anything else proceeds.
 
+### Shared integration checkouts must be clean
+
+An integration branch is where reviewed work comes together, never where work
+is written. A checkout of it, and any shared container that mounts that
+checkout, must be clean: `git status --porcelain` prints nothing, and `HEAD` is
+the current remote tip, before anyone claims a deployment or a browser check.
+
+Write only in your own worktree and branch. Bring in the current integration
+tip before you start a new piece of work and again before the final PR. A
+shared container mounts the clean checkout, never a feature worktree and never
+a copied set of files.
+
+If you find a dirty integration checkout:
+
+1. Do not reset it, clean it, overwrite it or restart it to make the problem
+   go away. Someone's only copy may be in there.
+2. Record the branch, `HEAD`, the changed paths, their hashes and any sign of
+   who made them.
+3. Move each change to its owner's feature branch. Open a recovery item for any
+   file with no known owner.
+4. Only then update the checkout from the remote, and check the clean status,
+   the mounted commit and the rendered page again.
+
+A container whose source checkout is dirty has unknown provenance. Use it to
+inspect or preserve evidence, not to review, release or accept work.
+
 ## 15. Types and constants live in their own file, never alongside code
 
 Any value that would otherwise be hardcoded -- a constant, an enum, a type --
@@ -381,3 +407,21 @@ When local office instructions disagree with this contract, stop and reconcile
 the instructions before mutating code or board state. Do not create a second
 ledger, duplicate status vocabulary, or parallel grooming label to work around
 the disagreement.
+
+## 19. Text handling must work with Unicode and emoji
+
+Names, card labels, JSON values, file names and folder names here contain
+emoji. Code that reads, compares or searches text and cannot handle Unicode
+fails review.
+
+Before you report that something is not there:
+
+- Search with a UTF-8 safe tool, such as ripgrep or your harness's own search
+  tool. Plain `grep` can treat such a file as binary and leave matches out. If
+  you must use it, always pass `-a`.
+- Open files as UTF-8 explicitly. Do not rely on the platform default,
+  especially on Windows.
+- Check a surprising "not found" with a second tool. A search once reported a
+  field as never set when it was there 296 times.
+- Compare card labels with care: the same emoji can be stored with or without
+  a variation selector (U+FE0F).
