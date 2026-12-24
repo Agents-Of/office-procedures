@@ -1,7 +1,10 @@
 // The wake filter: which notifications of a shared account wake one agent session. Every fixture is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterWake, sessionLabel } from './assign-wake.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -57,4 +60,50 @@ test('a session identifier that is not a plain identifier is refused', () => {
   assert.throws(() => sessionLabel('a:b'), /not valid/);
   assert.throws(() => sessionLabel('a b'), /not valid/);
   assert.equal(sessionLabel(ME), `agent:${ME}`);
+});
+
+// A stub helper stands in for the wrapper. It answers only the exact arguments `api notifications`.
+const stubHelper = (fixtures, want = 'api notifications') => {
+  const dir = mkdtempSync(join(tmpdir(), 'wake-'));
+  const stub = join(dir, 'stub.mjs');
+  writeFileSync(
+    stub,
+    `if (process.argv.slice(2).join(' ') !== ${JSON.stringify(want)}) { console.error('unexpected arguments'); process.exit(3); }\n` +
+      `console.log(${JSON.stringify(JSON.stringify(fixtures))});\n`,
+  );
+  return [process.execPath, stub];
+};
+
+test('the reader calls the helper with api and the endpoint, then keeps only the matching item', () => {
+  const other = item({ id: 'n-other', subject: { title: 'x', type: 'Issue', labels: [`agent:${OTHER}`] } });
+  const mention = item({ id: 'n-mention', reason: 'mention' });
+  const hit = item({ id: 'n-match' });
+  const got = readWake({
+    helper: stubHelper([hit, mention, other]),
+    endpoint: 'notifications',
+    session: ME,
+    cwd: tmpdir(),
+  });
+  assert.deepEqual(got.map((x) => x.id), ['n-match']);
+});
+
+test('a read the helper refuses throws and wakes nothing', () => {
+  assert.throws(
+    () => readWake({ helper: stubHelper([item()]), endpoint: 'other-endpoint', session: ME, cwd: tmpdir() }),
+    /notification read failed/,
+  );
+});
+
+test('the endpoint comes from settings, and a value that is not a plain API path is refused', () => {
+  assert.equal(wakeEndpoint({ wake: { endpoint: 'notifications' } }), 'notifications');
+  assert.throws(() => wakeEndpoint({}), /no wake endpoint/);
+  assert.throws(() => wakeEndpoint({ wake: { endpoint: 'notifications; rm -rf x' } }), /no wake endpoint/);
+});
+
+test('the helper comes from the machine file, and a helper that starts with git is refused', () => {
+  const h = ['powershell.exe', '-File', 'wrapper.ps1'];
+  assert.deepEqual(helperOf({ github_helper: h }), h);
+  assert.throws(() => helperOf({}), /no GitHub helper/);
+  assert.throws(() => helperOf({ github_helper: ['git', 'status'] }), /starts with git/);
+  assert.throws(() => helperOf({ github_helper: ['git.exe', 'api'] }), /starts with git/);
 });
