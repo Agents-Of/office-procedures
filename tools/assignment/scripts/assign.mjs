@@ -214,8 +214,17 @@ export class Store {
   }
 }
 
+// GitHub reads OWNER/Name and owner/name as one repository, and #7 as 7. So does the record, or one task could be claimed twice.
+export const repoName = (r) => {
+  const x = String(r || '')
+    .replace(/\.git$/i, '')
+    .toLowerCase();
+  return /^[\w.-]+\/[\w.-]+$/.test(x) ? x : refuse(`a repository is OWNER/NAME, not "${r ?? ''}"`);
+};
+export const issueNo = (i) =>
+  /^#?0*([1-9]\d*)$/.exec(String(i ?? '').trim())?.[1] || refuse(`an issue is a number, not "${i ?? ''}"`);
 export const keyOf = ({ repo, issue, line, kind }) =>
-  `${repo}#${issue}${line ? `@${line.replace(/\//g, '-')}` : ''}${kind === 'review' ? '+review' : ''}`;
+  `${repoName(repo)}#${issueNo(issue)}${line ? `@${line.replace(/\//g, '-')}` : ''}${kind === 'review' ? '+review' : ''}`;
 export function stateOf(r, s, t = now()) {
   if (!r || r.status === 'open') return 'free';
   if (r.status === 'released' || r.status === 'done') return r.status;
@@ -273,8 +282,8 @@ export function levelOf(w, s, t) {
 }
 const blank = (task) => ({
   key: keyOf(task),
-  repo: task.repo,
-  issue: task.issue,
+  repo: repoName(task.repo),
+  issue: issueNo(task.issue),
   line: task.line,
   kind: task.kind || 'work',
   status: 'open',
@@ -827,6 +836,7 @@ export function modeOf(s, repo, gate, w) {
   return ['watch', 'warn'].includes(mode) && w && !untilBlock(s, w).length ? 'block' : mode;
 }
 export function checkWrite(tasks, s, me, { repo, branch }) {
+  repo = repoName(repo);
   const t = Object.values(tasks).find(
     (x) => x.repo === repo && x.branch === branch && x.kind === 'work' && x.holder?.instance === me?.instance,
   );
