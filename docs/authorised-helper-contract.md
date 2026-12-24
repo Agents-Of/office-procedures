@@ -16,4 +16,4 @@ One machine office registers `scripts/gh-as.ps1` as its helper. That script exis
 
 ---
 
-Source: operator direction of 2026-12-23 (layer map: machine-specific values stay in each machine's own configuration and never go to a shared repository).
+Source: operator direction, 2026-12-23.
