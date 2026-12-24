@@ -1,0 +1,43 @@
+# Assignment and claim tool
+
+The tool records which agent holds each task. The record is one git branch, and every change is a commit whose parent is the tip that was read. Settings are in `config/assignment.json`. The design is in `docs/workforce/agent-assignment.md`.
+
+## Platforms tested
+
+Tested on one machine only: OTTOPOET-00Q, Windows 11, with one login, in PowerShell and Git Bash. Not yet tested: any other machine; Linux, macOS and WSL distributions as hosts; Codex and other non-Claude-Code harnesses; cmd.exe. A reviewer who runs it elsewhere should record the platform in this section.
+
+## Seeding and caches
+
+- The tool ships no seed data. Its first roster is read only from the office registry that the machine names in its own file (`office_registry`). With no registry named, the first start refuses and writes nothing.
+- Caches and state sit under `local.state_dir` in `config/assignment.json`, resolved inside this folder. The user's home folder is never a default: with no login folder named, the hook refuses to register. A test (`scripts/assign.test.mjs`) runs a mutant that restores a home-folder default and asserts that the test fails.
+
+## Machine values
+
+Nothing that belongs to one machine is in this folder. Each machine names its own values in its own file, `state/assign/machine.json`, which is ignored by git:
+
+- `github_helper`: the authorised GitHub helper of that machine, a command that takes `gh`'s arguments. Nothing is written to GitHub until it is named. A helper that starts with `git` is refused.
+- `claude_login_folder`: the Claude Code login folder, unless the `CLAUDE_CONFIG_DIR` environment variable is set. There is no home-folder default.
+
+The state folder (`local.state_dir` in the settings) and the caches under it sit inside this folder. Nothing is read from the user's home folder by default.
+
+## Pushing the record
+
+The record is pushed only through the machine's authorised helper, the one named in its own file. A raw git credential is never used.
+
+## Running the tests
+
+The tests are `scripts/*.test.mjs`. They create temporary folders and call git. Run them in an isolated container with bind mounts only, not on a host.
+
+## Differences from the office copy
+
+Compared with the office copy (Office-Of/KPFM-1 PR 956, head 084c6a3b1d6286a4f266e7f1a1709c7080d90652):
+
+- The hook reads the login folder from the environment or from the machine's own file, not from the home folder.
+- The record is never pushed with a raw git credential. A helper that starts with `git` is refused, and the test for it asserts the refusal.
+- The design document's table row for the helper kinds names only the helper that runs `gh`.
+- `.gitignore` keeps the state folder out of git.
+- The office copy's `package.json` script entries and its link in `docs/workforce/README.md` stay in the office repository. They are not part of this tool.
+
+---
+
+Source: operator direction of 2026-12-23 (layer map: org infrastructure goes to PlayFieldMultiplier/pfm-org, and machine-specific values stay in each machine's own configuration). The tool is the Office-Of/KPFM-1 pull request 956 head named above.
