@@ -24,7 +24,7 @@ import { repoOn } from './assign-github.mjs';
 const FAKE = fileURLToPath(new URL('./validation/assign-fake-gh.mjs', import.meta.url));
 const CLI = fileURLToPath(new URL('./assign.mjs', import.meta.url));
 const real = loadSettings();
-const R = 'playfieldmultiplier/leagueos'; // keys are normalised: OWNER/Name and owner/name are one repository
+const R = 'example-org/example-repo'; // keys are normalised: OWNER/Name and owner/name are one repository
 const helper = (d, x) => writeFileSync(join(d, 'machine.json'), JSON.stringify({ github_helper: x }));
 const fresh = () => {
   const d = mkdtempSync(join(tmpdir(), 'hub-'));
