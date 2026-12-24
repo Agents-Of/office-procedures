@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loopSettings, parseArgs, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, loopSettings, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -138,4 +138,50 @@ test('the command line takes --echo as a flag beside --session and --cycles', ()
   assert.deepEqual(parseArgs(['--session', 'k']), { session: 'k', cycles: null, echo: false });
   assert.throws(() => parseArgs(['--session', 'k', '--bogus']), /unknown argument/);
   assert.throws(() => parseArgs(['--echo']), /--session is required/);
+});
+
+// One loop per wake key: a lock in the key's state folder names the running loop's process id. A second start refuses
+// while that process lives; a lock left by a process that died (a watch killed on expiry) is replaced.
+test('a first start takes the lock and records its process id', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 101);
+});
+
+test('a second start for the same key refuses while the first loop lives', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  assert.throws(() => acquireLock({ paths, pid: 202, isAlive: (pid) => pid === 101, now: 't1' }), /already running/);
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 101);
+});
+
+test('a lock left by a loop that died is replaced', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  acquireLock({ paths, pid: 202, isAlive: () => false, now: 't1' });
+  assert.equal(JSON.parse(readFileSync(paths.lock, 'utf8')).pid, 202);
+});
+
+test('a lock that is not the expected shape is refused, never replaced', () => {
+  const paths = stateOf(fresh());
+  mkdirSync(paths.dir, { recursive: true });
+  writeFileSync(paths.lock, 'not json');
+  assert.throws(() => acquireLock({ paths, pid: 202, isAlive: () => false, now: 't1' }), /lock file is not valid/);
+  assert.equal(readFileSync(paths.lock, 'utf8'), 'not json');
+});
+
+test('a loop releases only its own lock', () => {
+  const paths = stateOf(fresh());
+  acquireLock({ paths, pid: 101, isAlive: () => false, now: 't0' });
+  releaseLock({ paths, pid: 202 });
+  assert.ok(existsSync(paths.lock));
+  releaseLock({ paths, pid: 101 });
+  assert.ok(!existsSync(paths.lock));
+});
+
+test('a lock for one key does not block another key', () => {
+  const dir = fresh();
+  acquireLock({ paths: wakePaths(dir, ME), pid: 101, isAlive: () => true, now: 't0' });
+  acquireLock({ paths: wakePaths(dir, OTHER), pid: 202, isAlive: () => true, now: 't0' });
+  assert.equal(JSON.parse(readFileSync(wakePaths(dir, OTHER).lock, 'utf8')).pid, 202);
 });
