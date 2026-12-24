@@ -44,7 +44,7 @@ const readLock = (path) => {
 // One loop per wake key. The lock is created exclusively, so two starts cannot both take it. A lock whose process lives
 // refuses the start; a lock whose process died (a watch killed on expiry leaves one) is replaced. A lock that is not the
 // expected shape is refused, never replaced, so a human can see it.
-export const acquireLock = ({ paths, pid, isAlive = processAlive, now = new Date().toISOString() }) => {
+export const acquireLock = ({ paths, pid, isAlive = processAlive, now = new Date().toISOString(), what = 'wake loop' }) => {
   mkdirSync(paths.dir, { recursive: true });
   const body = `${JSON.stringify({ pid, started_at: now })}\n`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -55,7 +55,7 @@ export const acquireLock = ({ paths, pid, isAlive = processAlive, now = new Date
       if (e.code !== 'EEXIST') throw e;
     }
     const held = readLock(paths.lock);
-    if (isAlive(held.pid)) throw new Error(`a wake loop for this key is already running (process ${held.pid})`);
+    if (isAlive(held.pid)) throw new Error(`a ${what} for this key is already running (process ${held.pid})`);
     unlinkSync(paths.lock);
   }
   throw new Error('another start took the lock first');

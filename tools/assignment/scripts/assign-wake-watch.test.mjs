@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, wakePaths } from './assign-wake-loop.mjs';
 import { deliverNew, parseWatchArgs, pendingCount, runWatch, watchPaths, watchSettings } from './assign-wake-watch.mjs';
 
 const KEY = 'EXAMPLE_INSTANCE_2';
@@ -121,4 +121,10 @@ test('the watch has its own lock and offset beside the loop state', () => {
   assert.equal(p.lock, join(p.dir, 'watch.lock'));
   assert.equal(p.wake, join(p.dir, 'wake.jsonl'));
   void readFileSync;
+});
+
+test('a second watch for the same key is refused while the first lives, and says it is a watch', () => {
+  const p = fresh();
+  acquireLock({ paths: p, pid: 101, isAlive: () => false, what: 'wake watch' });
+  assert.throws(() => acquireLock({ paths: p, pid: 202, isAlive: () => true, what: 'wake watch' }), /a wake watch for this key is already running/);
 });
