@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// assign.mjs: the engine of the assignment record. One record of who holds each task, with leases, the write path and the
-// checks a merge needs. It knows no role, team, sprint or gate: those come from a policy module through assign-policy-interface.mjs.
+// assign.mjs: the engine of the assignment record. A record of which holder has each task, with leases, the write path and
+// the checks a merge needs. It has no staffing rule: every such rule comes from a policy module through assign-policy-interface.mjs.
 // Settings: config/assignment.json. The policy module is named by settings.policy.module.
 // The record is one git branch. A change is a commit whose parent is the tip that was read, pushed without force.
 // Git accepts one such push per tip, so two instances can never both win. The loser reads again and decides again.
@@ -34,8 +34,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const stateDir = (s) => process.env.ASSIGN_HOME || resolve(root, s.local.state_dir);
 const machineFile = (s) =>
   process.env.ASSIGN_HOME ? join(process.env.ASSIGN_HOME, 'machine.json') : resolve(root, s.local.machine_config);
-// The authorised GitHub helper of this machine, from its own config: a command that takes gh's arguments, such as the office
-// wrapper. A raw git credential is never used: a helper that starts with git is refused.
+// The authorised GitHub helper of this machine, from its own config: a command that takes gh's arguments. A raw git
+// credential is never used: a helper that starts with git is refused.
 export function githubHelper(s) {
   const f = machineFile(s);
   const own = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).github_helper : null;
@@ -50,19 +50,21 @@ export function githubHelper(s) {
 }
 
 // ---------- the record ----------
-const KINDS = ['tasks', 'groups', 'agents', 'teams', 'machines', 'accounts'];
-const blankRecord = (tip) => ({ tip, ...Object.fromEntries(KINDS.map((k) => [k, {}])) });
-const PLACES = ['machine', 'account']; // records with a name of their own that are no task, even when they carry a key
-const kindOf = (r) => (r.key && !PLACES.includes(r.type) ? 'tasks' : r.type ? `${r.type}s` : 'groups');
-const nameOf = (r) => (r.type === 'agent' ? r.id : PLACES.includes(r.type) ? r[r.type] : r.key || r.name);
+// Record kinds are settings (record.kinds): tasks and groups by default, and whatever else a policy keeps. A typed record is
+// stored in the folder named by its type and is named by its id. A record with no type is a task when it has a key.
+const DEFAULT_KINDS = ['tasks', 'groups'];
+const blankRecord = (tip, kinds) => ({ tip, ...Object.fromEntries(kinds.map((k) => [k, {}])) });
+const kindOf = (r) => (r.type ? (r.type === 'task' ? 'tasks' : `${r.type}s`) : r.key ? 'tasks' : 'groups');
+const nameOf = (r) => r.id ?? r.key ?? r.name;
 const pathOf = (r) => `${kindOf(r)}/${nameOf(r).replace(/\//g, '__')}.json`;
 const put = (w, r) => {
-  if (r.drop) delete w[kindOf(r)][nameOf(r)];
-  else w[kindOf(r)][nameOf(r)] = r;
+  if (r.drop) delete w[kindOf(r)]?.[nameOf(r)];
+  else (w[kindOf(r)] ||= {})[nameOf(r)] = r;
 };
 export class Store {
   constructor({ remote, cache, settings = loadSettings() }) {
-    this.remote = remote || settings.record.remote;
+    this.remote = remote || settings.record.remote || refuse('no record is named: set record.remote or pass one');
+    this.kinds = settings.record.kinds || DEFAULT_KINDS;
     this.cache = cache || join(stateDir(settings), 'cache');
     cache = this.cache;
     this.s = settings;
@@ -108,22 +110,22 @@ export class Store {
   }
   read() {
     if (this.hub) {
-      const { tip, files } = this.hub.read(KINDS);
-      const w = blankRecord(tip);
+      const { tip, files } = this.hub.read(this.kinds);
+      const w = blankRecord(tip, this.kinds);
       files.forEach((j) => put(w, JSON.parse(j)));
       return w;
     }
     const line = this.git(['ls-remote', this.remote, this.branch]);
-    if (!line) return blankRecord(null);
+    if (!line) return blankRecord(null, this.kinds);
     const tmp = `refs/tmp/${randomBytes(6).toString('hex')}`;
     this.git(['fetch', '-q', '--no-tags', '--depth=1', this.remote, `+${this.branch}:${tmp}`]);
     const tip = this.git(['rev-parse', tmp]);
     this.git(['update-ref', '-d', tmp]);
-    const rows = this.git(['ls-tree', '-r', tip, ...KINDS.map((k) => `${k}/`)])
+    const rows = this.git(['ls-tree', '-r', tip, ...this.kinds.map((k) => `${k}/`)])
       .split('\n')
       .filter(Boolean)
       .map((l) => l.split(/\s+/));
-    const w = blankRecord(tip);
+    const w = blankRecord(tip, this.kinds);
     if (rows.length) {
       const found = this.git(['cat-file', '--batch=%(objectsize)'], { input: rows.map((r) => r[2]).join('\n') + '\n' })
         .split('\n')
@@ -134,13 +136,13 @@ export class Store {
   }
   // The files one change writes. The views the policy renders are made again from the record as it will be.
   filesOf(recs, w) {
-    const after = Object.fromEntries(KINDS.map((k) => [k, { ...w[k] }]));
+    const after = Object.fromEntries(this.kinds.map((k) => [k, { ...w[k] }]));
     for (const r of recs) put(after, r);
     const text = (r) => JSON.stringify(r) + '\n';
     const files = recs.filter((r) => !r.drop).map((r) => [pathOf(r), text(r)]);
     files.push(...policy().render(after, this.s));
     const gone = recs.filter((r) => r.drop && w.tip).map(pathOf);
-    return { files, gone, all: KINDS.flatMap((k) => Object.values(after[k]).map(text)) };
+    return { files, gone, all: Object.values(after).flatMap((kind) => Object.values(kind).map(text)) };
   }
   commit(tip, recs, w, msg) {
     const ref = `refs/tmp/${randomBytes(6).toString('hex')}`;
@@ -154,13 +156,14 @@ export class Store {
     return sha;
   }
   // Runs decide(record) against the newest record and writes every file it changed in one commit, or throws what it refused with.
-  // The policy's seating hook decides which identity is brought up to date in the same commit, and refuses an identity it does not accept.
+  // The seating hook of the policy decides which typed record is brought up to date in the same commit, and may refuse the change.
   async change(decide, me) {
     const txn = randomBytes(8).toString('hex');
     let last;
     for (let n = 1; n <= this.s.limits.max_push_attempts; n++) {
       const w = this.read();
-      if (KINDS.some((k) => Object.values(w[k]).some((x) => x.txn === txn))) return { ...last, attempts: n }; // an earlier push landed but its answer was lost
+      if (Object.values(w).some((kind) => kind && typeof kind === 'object' && Object.values(kind).some((x) => x.txn === txn)))
+        return { ...last, attempts: n }; // an earlier push landed but its answer was lost
       let answer, seated, first;
       try {
         const seat = policy().seating(w, this.s, me);
@@ -342,7 +345,7 @@ export const submit = step((r, s, { head, pr }, w) => {
   r.status = 'submitted';
   r.head = head;
   r.pr = pr;
-  r.until = iso(now() + s.lease.review_hold_hours * 3600e3);
+  r.until = iso(now() + s.lease.submitted_hold_hours * 3600e3);
   const recs = policy().reviewRecords(w, s, r, 'submit');
   if (recs) Object.defineProperty(r, 'also', { value: recs, enumerable: false });
   return 'submit';
