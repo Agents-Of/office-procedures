@@ -46,4 +46,4 @@ Compared with the office copy (Office-Of/KPFM-1 PR 956, head 084c6a3b1d6286a4f26
 
 ---
 
-Source: operator direction of 2026-12-23 (layer map: org infrastructure goes to PlayFieldMultiplier/pfm-org, and machine-specific values stay in each machine's own configuration). The tool is the Office-Of/KPFM-1 pull request 956 head named above.
+Source: operator direction of 2026-12-23 (layer map: shared mechanisms and contracts go to Agents-Of/office-procedures, methods for managed projects to Agents-Of/PROJECT-MANAGEMENT, identity to Agents-Of/PlayFieldMultiplier, and machine-specific values stay in each machine's own configuration; pfm-org is the wilderness and holds none of this). The tool is the Office-Of/KPFM-1 pull request 956 head named above.
