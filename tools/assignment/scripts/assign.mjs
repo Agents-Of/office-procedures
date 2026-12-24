@@ -50,9 +50,11 @@ export const loadSettings = (p = process.env.ASSIGN_SETTINGS || join(here, '..',
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- the record ----------
-const KINDS = ['tasks', 'groups', 'agents', 'teams', 'machines'];
-const kindOf = (r) => (r.key && r.type !== 'machine' ? 'tasks' : r.type ? `${r.type}s` : 'groups');
-const nameOf = (r) => (r.type === 'agent' ? r.id : r.type === 'machine' ? r.machine : r.key || r.name);
+const KINDS = ['tasks', 'groups', 'agents', 'teams', 'machines', 'accounts'];
+const blankRecord = (tip) => ({ tip, ...Object.fromEntries(KINDS.map((k) => [k, {}])) });
+const PLACES = ['machine', 'account']; // records with a name of their own that are no task, even when they carry a key
+const kindOf = (r) => (r.key && !PLACES.includes(r.type) ? 'tasks' : r.type ? `${r.type}s` : 'groups');
+const nameOf = (r) => (r.type === 'agent' ? r.id : PLACES.includes(r.type) ? r[r.type] : r.key || r.name);
 const pathOf = (r) => `${kindOf(r)}/${nameOf(r).replace(/\//g, '__')}.json`;
 const put = (w, r) => {
   if (r.drop) delete w[kindOf(r)][nameOf(r)];
@@ -107,12 +109,12 @@ export class Store {
   read() {
     if (this.hub) {
       const { tip, files } = this.hub.read(KINDS);
-      const w = { tip, tasks: {}, groups: {}, agents: {}, teams: {}, machines: {} };
+      const w = blankRecord(tip);
       files.forEach((j) => put(w, JSON.parse(j)));
       return w;
     }
     const line = this.git(['ls-remote', this.remote, this.branch]);
-    if (!line) return { tip: null, tasks: {}, groups: {}, agents: {}, teams: {}, machines: {} };
+    if (!line) return blankRecord(null);
     const tmp = `refs/tmp/${randomBytes(6).toString('hex')}`;
     this.git(['fetch', '-q', '--no-tags', '--depth=1', this.remote, `+${this.branch}:${tmp}`]);
     const tip = this.git(['rev-parse', tmp]);
@@ -121,7 +123,7 @@ export class Store {
       .split('\n')
       .filter(Boolean)
       .map((l) => l.split(/\s+/));
-    const w = { tip, tasks: {}, groups: {}, agents: {}, teams: {}, machines: {} };
+    const w = blankRecord(tip);
     if (rows.length) {
       const found = this.git(['cat-file', '--batch=%(objectsize)'], { input: rows.map((r) => r[2]).join('\n') + '\n' })
         .split('\n')
@@ -214,8 +216,17 @@ export class Store {
   }
 }
 
+// GitHub reads OWNER/Name and owner/name as one repository, and #7 as 7. So does the record, or one task could be claimed twice.
+export const repoName = (r) => {
+  const x = String(r || '')
+    .replace(/\.git$/i, '')
+    .toLowerCase();
+  return /^[\w.-]+\/[\w.-]+$/.test(x) ? x : refuse(`a repository is OWNER/NAME, not "${r ?? ''}"`);
+};
+export const issueNo = (i) =>
+  /^#?0*([1-9]\d*)$/.exec(String(i ?? '').trim())?.[1] || refuse(`an issue is a number, not "${i ?? ''}"`);
 export const keyOf = ({ repo, issue, line, kind }) =>
-  `${repo}#${issue}${line ? `@${line.replace(/\//g, '-')}` : ''}${kind === 'review' ? '+review' : ''}`;
+  `${repoName(repo)}#${issueNo(issue)}${line ? `@${line.replace(/\//g, '-')}` : ''}${kind === 'review' ? '+review' : ''}`;
 export function stateOf(r, s, t = now()) {
   if (!r || r.status === 'open') return 'free';
   if (r.status === 'released' || r.status === 'done') return r.status;
@@ -273,8 +284,8 @@ export function levelOf(w, s, t) {
 }
 const blank = (task) => ({
   key: keyOf(task),
-  repo: task.repo,
-  issue: task.issue,
+  repo: repoName(task.repo),
+  issue: issueNo(task.issue),
   line: task.line,
   kind: task.kind || 'work',
   status: 'open',
@@ -827,6 +838,7 @@ export function modeOf(s, repo, gate, w) {
   return ['watch', 'warn'].includes(mode) && w && !untilBlock(s, w).length ? 'block' : mode;
 }
 export function checkWrite(tasks, s, me, { repo, branch }) {
+  repo = repoName(repo);
   const t = Object.values(tasks).find(
     (x) => x.repo === repo && x.branch === branch && x.kind === 'work' && x.holder?.instance === me?.instance,
   );
