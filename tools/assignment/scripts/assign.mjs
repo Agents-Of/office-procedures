@@ -251,8 +251,8 @@ const isRestart = (old, st, me, s) =>
   me.born > old.holder.born && // only the newer process may take over, so twins cannot take the task back and forth
   !old.holder.instance.includes('.') &&
   !me.instance.includes('.');
-// Every reason a claim is refused that the engine itself knows: done, held, and a branch already in use. The rest is the policy's
-// claimRefusal (reservation, routing, claim needs and review rules), asked between the two.
+// Every reason a claim is refused that the engine itself knows: done, held, and a branch already in use. The claimRefusal hook
+// of the module is asked for every other reason, before the branch check.
 export function claimBlock(w, s, me, t, branch) {
   const st = stateOf(t, s);
   const no = (kind, text) => ({ kind, text });
