@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loopSettings, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { loopSettings, parseArgs, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -109,4 +109,33 @@ test('the interval and the cycle bound come from settings and are refused when m
 
 test('a session identifier that is not a plain identifier is refused', () => {
   assert.throws(() => wakePaths(fresh(), 'bad id with spaces'));
+});
+
+// --echo: the loop prints each new wake line to stdout, so a watch can stream the loop itself instead of tailing the
+// wake file. Nothing written before the watch starts can be skipped, and the loop lives exactly as long as its watch.
+test('with an emitter, each line written to the wake file is emitted once, across cycles', async () => {
+  const dir = fresh();
+  const emitted = [];
+  const emit = (row) => emitted.push(row);
+  const read = async () => [item({ id: 'n-echo' })];
+  await runLoop({ read, session: ME, paths: stateOf(dir), intervalSeconds: 60, maxCycles: 3, sleep: async () => {}, now: () => 't', emit });
+  assert.deepEqual(emitted, lines(stateOf(dir).wake));
+  assert.equal(emitted.length, 1);
+  assert.equal(JSON.parse(emitted[0]).id, 'n-echo');
+});
+
+test('the line is in the wake file before it is emitted', async () => {
+  const dir = fresh();
+  let seenInFile = null;
+  const emit = () => { seenInFile = lines(stateOf(dir).wake).length; };
+  await runCycle({ read: async () => [item({ id: 'n-order' })], session: ME, paths: stateOf(dir), cycle: 1, now: 't', emit });
+  assert.equal(seenInFile, 1);
+});
+
+test('the command line takes --echo as a flag beside --session and --cycles', () => {
+  assert.deepEqual(parseArgs(['--session', 'EXAMPLE_INSTANCE_2', '--echo']), { session: 'EXAMPLE_INSTANCE_2', cycles: null, echo: true });
+  assert.deepEqual(parseArgs(['--echo', '--cycles', '2', '--session', 'k']), { session: 'k', cycles: 2, echo: true });
+  assert.deepEqual(parseArgs(['--session', 'k']), { session: 'k', cycles: null, echo: false });
+  assert.throws(() => parseArgs(['--session', 'k', '--bogus']), /unknown argument/);
+  assert.throws(() => parseArgs(['--echo']), /--session is required/);
 });
