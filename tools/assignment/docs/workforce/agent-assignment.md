@@ -46,7 +46,7 @@ When a sprint starts is not defined here. example-repo-1 pull request 955 and `d
 | Machine | An alias the record hands out the first time an agent starts there | `m2` |
 | Account | The login folder the session runs from, as an alias from the record | `a3` |
 | Office | The checkout around the session's folder, if its origin belongs to `example-org`, as an alias from the record | `o1` |
-| Agent | The registry's fixed id, or one made at its first start. The display name is only a label | `w-9`, shown with an invented display name |
+| Agent | The registry's fixed id, or one made at its first start. The display name is only a label | `example-instance`, shown with an invented display name |
 | Profile | The profile Claude Code reports at start, with a version made from the profile file | `role-roster-engineer@4f1c09` |
 | Instance | Made at start, new for every running copy | `m2-a3-f65861da` |
 
