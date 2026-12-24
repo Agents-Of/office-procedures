@@ -30,23 +30,24 @@ The watched account is a machine value and stays out of this tree. The instance 
 
 ## Instance: to receive a wake
 
-1. Run the loop keyed to the wake key, from `tools/assignment`:
+1. Arm the watch. In Claude Code, the Monitor tool runs the loop itself with `--echo`, from `tools/assignment`, and streams each new wake line into the session:
 
    ```
-   node scripts/assign-wake-loop.mjs --session <wake key>
+   node scripts/assign-wake-loop.mjs --session <wake key> --echo
    ```
 
-2. The loop writes each new wake once to `state/assign/wake/<wake key>/wake.jsonl` under `tools/assignment`, because `local.state_dir` in `config/assignment.json` is `state/assign`. A watch on `state/wake/<key>/wake.jsonl` never fires. The `STOP` file and the cursor sit in the same folder.
-3. In Claude Code, the Monitor tool tails that file into the session. One command starts the loop and the watch:
+   The loop prints a line only after it is in the wake file, so the watch never skips a line written before it started, and the loop lives exactly as long as the watch. Do not start the loop detached and tail its file: on 2026-12-24 that left a gap in which a line was written but not shown, and stopping the watch killed the detached loop anyway.
+2. The wake file is the record, not the delivery: `state/assign/wake/<wake key>/wake.jsonl` under `tools/assignment`, because `local.state_dir` in `config/assignment.json` is `state/assign`. The cursor and the `STOP` file sit beside it.
+3. One watch per wake key. Before arming, check that no other watch or loop for the key is running (two loops for one key were found on 2026-12-23). The cursor stops a second loop from delivering twice, but it doubles the reads.
+4. On each wake line: open `subject.url`, read the item body, and act on it in the same turn (rule 13). Answer through repository content: a pull request, a review, or the item's status. Not a comment on an issue.
+5. Re-arm. Monitor expires after 30 minutes, which stops the loop, and posts one notice into the session. That notice is the trigger to run the same command again. A wake that lands while no loop runs stays in the notification stream while it is unread, and the next loop delivers it. So a late re-arm delays a wake; it loses one only if someone marks the notification read first (open item 6).
+6. Restart or account switch. Nothing changes for senders: the wake key is the instance name, and the watched account belongs to the machine. The new session arms the same command at start. Put that command in the instance's start-up instructions, so the re-arm does not depend on the session remembering it.
 
-   ```
-   cd <checkout>/tools/assignment && K=<wake key> && (node scripts/assign-wake-loop.mjs --session "$K" >/dev/null 2>&1 &) && F="state/assign/wake/$K/wake.jsonl" && until [ -f "$F" ]; do sleep 5; done && tail -n0 -F "$F"
-   ```
+## Recording results
 
-   Before running it, check that no loop is already running for the key. Two loops for one key were found running on 2026-12-23. The cursor keeps a second loop from delivering twice, but it doubles the reads.
-4. On each wake line: open `subject.url`, read the item body, and act on it in the same turn (rule 13). Answer through repository content: a pull request, a review, or the item's status. Not a comment.
-5. Re-arm. Monitor expires after 30 minutes and posts one notice into the session. That notice is the trigger to run the same command again. A wake that lands between the expiry and the re-arm stays in the notification stream while it is unread, and the loop delivers it at the re-arm. So a late re-arm delays a wake; it loses one only if someone marks the notification read first (open item 6).
-6. Restart or account switch. Nothing changes for senders: the wake key is the instance name, and the watched account belongs to the machine. The new session runs the same command at start. Put that command in the instance's start-up instructions, so the re-arm does not depend on the session remembering it.
+A test result or a wake outcome goes in the pull request that changes the protocol, as a review or a pull request comment, or into the issue body by an edit (for example, ticking its acceptance line). Not as a comment on an issue: issue comments are reserved for questions that local agents cannot settle.
+
+The first end-to-end run passed on 2026-12-24: a wake assigned from another account reached the loop, the wake file and the instance's session (issue 25, issue 26). It ran on the session-id key; the instance-name key and `--echo` are tested once this document's pull request merges.
 
 ## The other direction: waking a cloud agent
 
@@ -57,7 +58,7 @@ A cloud session (Claude Duet, Claude Code on the web) has no Monitor. A cloud th
 These are proposals, not decisions:
 
 1. **Where senders find the watched account.** The instance records its wake key and watched account in its access-controlled owner registry entry, where native handles belong under the work-state and agent-routing contract at the top of `OFFICE-PROCEDURES.md`. Owner: the instance. Item 3 would make this unnecessary.
-2. **One loop per key.** The loop writes a lock with its process id in the key's state folder, and a second start for the same key refuses while that process lives. This makes the re-arm command safe to run at any time. Owner: the assignment tool's maintainers.
+2. **One loop per key.** The loop writes a lock with its process id in the key's state folder, and a second start for the same key refuses while that process lives. This turns instance step 3 from a check into a guarantee. Owner: the assignment tool's maintainers.
 3. **Actor-independent wake.** Read `labeled` events for `agent:<wake key>` instead of notifications. Then a sender only labels, any account wakes the instance (the watched account included), and senders no longer need to know the watched account. It costs one read per watched repository per cycle, so it needs a list of repositories as a setting.
 4. **Carried from the PR 24 review:** a per-cycle retry on a failed read, and pruning of the cursor.
 6. **Read notifications too.** The reader asks for unread notifications only (`wake.endpoint` is `notifications`). Anyone using the watched account can mark a notification read, for example by opening the item on github.com, and that wake is then never seen. Setting the endpoint to `notifications?all=true` closes this at the cost of larger reads. It is a settings change by reviewed pull request, not a code change.
