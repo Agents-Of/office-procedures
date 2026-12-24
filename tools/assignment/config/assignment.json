@@ -1,22 +1,21 @@
 {
-  "_comment": "Engine settings for scripts/assign.mjs. Every rule is a value here, changed by a reviewed pull request. The numbers are proposals, not decisions. Staffing rules (roles, teams, claim needs, gates, review rules) are not here: they belong to the policy module named by policy.module.",
-  "schema": 3,
+  "_comment": "Engine settings for scripts/assign.mjs. Values only, changed by a reviewed pull request. The numbers are not decisions. Every rule that decides who may do what is in the policy module named by policy.module.",
+  "schema": 4,
   "record": {
-    "remote": "https://github.com/org-name/policy-repo.git",
-    "branch": "assignments"
+    "_comment": "remote: the git repository that holds the record, set per deployment. kinds: the typed folders the record keeps; a policy module adds its own.",
+    "remote": null,
+    "branch": "assignments",
+    "kinds": ["tasks", "groups"]
   },
   "local": {
-    "_comment": "What the tool keeps on a machine: caches and who is running. Under the office checkout, in the folder git already ignores. machine_config is that machine's own file. It names the authorised GitHub helper there, and nothing is read or written on GitHub until it does.",
+    "_comment": "What the tool keeps on a machine: caches and running state. Under the checkout, in a folder git already ignores. machine_config is that machine's own file. It names the authorised GitHub helper there, and nothing is read or written on GitHub until it does.",
     "state_dir": "state/assign",
     "machine_config": "state/assign/machine.json"
   },
   "lease": {
     "minutes": 30,
-    "renew_after_minutes": 10,
     "clock_skew_seconds": 60,
-    "review_hold_hours": 48,
-    "named_route_hours": 4,
-    "recheck_seconds": 60
+    "submitted_hold_hours": 48
   },
   "limits": {
     "tasks_per_instance": 1,
@@ -24,7 +23,7 @@
     "git_timeout_seconds": 30
   },
   "wake": {
-    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only assign items for the session's agent:<session id> label. The helper itself is in the machine file, not here. scripts/assign-wake-loop.mjs polls it every interval_seconds and writes each new item once to the session's wake file; max_cycles 0 means until its stop file exists.",
+    "_comment": "scripts/assign-wake.mjs reads this endpoint through the machine's helper and keeps only the notifications that carry the session's label. The helper is in the machine file, not here. scripts/assign-wake-loop.mjs polls every interval_seconds and writes each new item once to the session's wake file; max_cycles 0 means until its stop file exists.",
     "endpoint": "notifications",
     "interval_seconds": 60,
     "max_cycles": 0
@@ -33,7 +32,7 @@
     "same_session_restart": "at-once"
   },
   "policy": {
-    "_comment": "The policy module that supplies the four hooks in scripts/assign-policy-interface.mjs. null: the engine runs with no policy, every task open and nothing gated. A path relative to the tools/assignment folder names a module that exports install(engineApi).",
+    "_comment": "The module that supplies the seven hooks in scripts/assign-policy-interface.mjs. null: the engine runs with no module, so nothing is refused, gated or written beyond the record. A path relative to the tools/assignment folder names a module that exports install(engineApi).",
     "module": null
   }
 }
