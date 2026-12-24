@@ -23,6 +23,7 @@ This document composes mechanisms that already exist. It does not restate them:
 3. Then assign the item to the watched account. Label first, so the first poll after the assignment already finds the label: the reader resolves labels when it polls.
 4. Assign from any account other than the watched account. GitHub sends no notification for an account's own action, so a self-assignment never wakes anyone (issue 23, PR 24 end-to-end).
 5. To wake the instance again on the same item, unassign and assign again. The new notification has a new `updated_at`, so the loop delivers it once more.
+6. To ask the instance for a review, request its review on a pull request that carries the label. A review request wakes it because `wake.reasons` in `config/assignment.json` lists `review_requested` beside `assign`. Before that setting (2026-12-24), a re-review request on a labelled pull request did not wake the reviewer, and both sides waited on each other for hours. An instance running older code still needs the unassign-and-assign of step 5.
 
 A comment is never a wake. Do not comment to ping.
 

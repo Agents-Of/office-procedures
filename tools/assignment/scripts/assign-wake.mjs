@@ -29,21 +29,31 @@ const labelNames = (subject, at) => {
 
 // Every item is checked before any is matched. A list with one malformed item yields no match at all. Only an assign
 // item needs labels: a live notification carries none, and the reader resolves them before this filter runs.
-const checkItem = (item, at) => {
+const checkItem = (reasons) => (item, at) => {
   if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`notification ${at} is not an object`);
   if (typeof item.reason !== 'string') throw new Error(`notification ${at} has no reason`);
   if (!item.subject || typeof item.subject !== 'object') throw new Error(`notification ${at} has no subject`);
-  if (item.reason === 'assign') labelNames(item.subject, at);
+  if (reasons.includes(item.reason)) labelNames(item.subject, at);
 };
 
 // Pure: no I/O. Returns the items that assign this instance: reason exactly "assign", and the instance's label exactly.
-export const filterWake = (items, session) => {
+// reasons is wake.reasons from the settings (wakeReasons); without it, only "assign" wakes, as before the setting.
+export const filterWake = (items, session, reasons = ['assign']) => {
   const want = sessionLabel(session);
   if (!Array.isArray(items)) throw new Error('the notification list is not an array');
-  items.forEach(checkItem);
+  items.forEach(checkItem(reasons));
   return items.filter(
-    (item) => item.reason === 'assign' && labelNames(item.subject, '').includes(want),
+    (item) => reasons.includes(item.reason) && labelNames(item.subject, '').includes(want),
   );
+};
+
+// Which notification reasons wake an instance: wake.reasons in config/assignment.json. A missing, empty or malformed
+// list is refused, never defaulted. Each reason is a plain word, as GitHub names them (assign, review_requested).
+export const wakeReasons = (settings) => {
+  const reasons = settings?.wake?.reasons;
+  if (!Array.isArray(reasons) || reasons.length === 0 || !reasons.every((r) => typeof r === 'string' && /^[a-z_]+$/.test(r)))
+    throw new Error('the settings name no valid wake.reasons (a list of notification reasons)');
+  return reasons;
 };
 
 // The endpoint is a setting: wake.endpoint in config/assignment.json. Refused when missing or not a plain API path.
@@ -93,13 +103,13 @@ const callHelper = (helper, args, cwd, seconds) => {
 // Reads the notification stream through the helper, as `<helper> api <endpoint>`. Then, for each assign item, a second
 // read of its subject through the same helper resolves the labels, and only then is the pure filter run. A failed label
 // read refuses the whole wake; it never matches.
-export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
+export const readWake = ({ helper, endpoint, session, cwd, seconds = 30, reasons = ['assign'] }) => {
   const first = callHelper(helper, ['api', endpoint], cwd, seconds);
   if (first instanceof Error) throw Object.assign(new Error('the notification read failed'), { stderr: first.stderr });
   const items = JSON.parse(first);
   if (!Array.isArray(items)) throw new Error('the notification list is not an array');
   const resolved = items.map((item, at) => {
-    if (!item || typeof item !== 'object' || item.reason !== 'assign') return item;
+    if (!item || typeof item !== 'object' || !reasons.includes(item.reason)) return item;
     const path = issuePathOf(item.subject?.url);
     const body = callHelper(helper, ['api', path], cwd, seconds);
     if (body instanceof Error) throw Object.assign(new Error(`label read failed for notification ${at}`), { stderr: body.stderr });
@@ -107,5 +117,5 @@ export const readWake = ({ helper, endpoint, session, cwd, seconds = 30 }) => {
     if (!parsed || !Array.isArray(parsed.labels)) throw new Error(`label read for notification ${at} has no label list`);
     return { ...item, subject: { ...item.subject, labels: parsed.labels } };
   });
-  return filterWake(resolved, session);
+  return filterWake(resolved, session, reasons);
 };

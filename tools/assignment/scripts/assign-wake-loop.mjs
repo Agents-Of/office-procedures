@@ -5,7 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint } from './assign-wake.mjs';
+import { filterWake, helperOf, readWake, sessionLabel, wakeEndpoint, wakeReasons } from './assign-wake.mjs';
 
 // The state folder of one instance: a wake file, a cursor and a stop file. The wake key is validated first.
 export const wakePaths = (stateRoot, session) => {
@@ -99,9 +99,9 @@ const saveCursor = (path, seen) => {
 // One cycle: read through the reader, filter again (the loop does not trust the reader alone), keep items not yet
 // delivered, append them to the wake file, then save the cursor. A crash between the two steps can repeat an item on
 // the next cycle; it cannot lose one.
-export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString(), emit = null }) => {
+export const runCycle = async ({ read, session, paths, cycle, now = new Date().toISOString(), emit = null, reasons = ['assign'] }) => {
   const seen = loadCursor(paths.cursor);
-  const matches = filterWake(await read(), session);
+  const matches = filterWake(await read(), session, reasons);
   const batch = [];
   matches.forEach((item, at) => {
     const key = keyOf(item, at);
@@ -132,11 +132,11 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
 
 // The loop runs until maxCycles (0 means no bound) or until the instance's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
-export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null }) => {
+export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null, reasons = ['assign'] }) => {
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit }));
+    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit, reasons }));
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;
     await sleep(intervalSeconds * 1000);
@@ -189,7 +189,8 @@ export const main = async (argv) => {
   const helper = helperOf(readJson(join(toolRoot, settings.local.machine_config)));
   const endpoint = wakeEndpoint(settings);
   const paths = wakePaths(stateRoot, args.session);
-  const read = () => readWake({ helper, endpoint, session: args.session, cwd: toolRoot });
+  const reasons = wakeReasons(settings);
+  const read = () => readWake({ helper, endpoint, session: args.session, cwd: toolRoot, reasons });
   acquireLock({ paths, pid: process.pid });
   const release = () => releaseLock({ paths, pid: process.pid });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { release(); process.exit(130); });
@@ -203,6 +204,7 @@ export const main = async (argv) => {
       maxCycles: args.cycles ?? maxCycles,
       sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
       emit: args.echo ? (row) => console.log(row) : null,
+      reasons,
     });
   } finally {
     release();
