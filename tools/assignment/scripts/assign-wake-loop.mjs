@@ -1,7 +1,7 @@
 // assign-wake-loop.mjs: a bounded poll loop over the wake reader. Each new matching item is written once to the session's
 // wake file, one JSON line per item. It never sends a message into a session: delivery is the orchestrator's separate step.
-// The notification stream is read through the machine's helper and filtered by the session label. Interval and cycle bound
-// come from config/assignment.json.
+// Ruling (operator, 2026-12-23): agent instances hold no GitHub accounts; the shared account's notification stream is read
+// through the machine's helper and filtered by the session label. Interval and cycle bound come from config/assignment.json.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

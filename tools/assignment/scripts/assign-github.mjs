@@ -1,4 +1,4 @@
-// assign-github.mjs: the record on GitHub, for a machine whose authorised helper runs gh (the helper is named in the machine's own file).
+// assign-github.mjs: the record on GitHub, for a machine whose authorised helper runs gh, such as scripts/gh-as.ps1.
 // A change is one commit made with GitHub's API on top of the tip that was read. The branch is then moved without force,
 // so GitHub refuses the move if anyone else moved it first. That refusal is what makes one claim win.
 import { execFileSync } from 'node:child_process';
