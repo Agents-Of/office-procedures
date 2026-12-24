@@ -14,22 +14,22 @@ test('a repository that is not OWNER/NAME is refused, not keyed', () => {
   assert.throws(() => keyOf({ repo: 'just-a-name', issue: '1' }), /OWNER\/NAME/);
 });
 
-const emptyRecord = { tip: null, tasks: {}, groups: {}, agents: {}, teams: {}, machines: {} };
+const emptyRecord = { tip: null, tasks: {}, groups: {} };
 
-// An account is a record of its own, kept under accounts/, named by the account and never a task.
-test('an account record is written under accounts/ and named by its account', () => {
+// A typed record is kept in the folder named by its type, and is named by its id, never a task.
+test('a typed record is written under its type folder and named by its id', () => {
   const dir = mkdtempSync(join(tmpdir(), 'assign-norm-'));
   const store = new Store({ remote: dir, cache: join(dir, 'cache'), settings: loadSettings() });
-  const { files } = store.filesOf([{ type: 'account', account: 'acme', txn: 't' }], emptyRecord);
+  const { files } = store.filesOf([{ type: 'note', id: 'alpha', txn: 't' }], emptyRecord);
   const paths = files.map(([p]) => p);
-  assert.ok(paths.includes('accounts/acme.json'), `paths were ${paths.join(', ')}`);
+  assert.ok(paths.includes('notes/alpha.json'), `paths were ${paths.join(', ')}`);
 });
 
-test('an account record that carries a key is still not a task', () => {
+test('a typed record that carries a key is still not a task', () => {
   const dir = mkdtempSync(join(tmpdir(), 'assign-norm-'));
   const store = new Store({ remote: dir, cache: join(dir, 'cache'), settings: loadSettings() });
-  const { files } = store.filesOf([{ type: 'account', account: 'acme', key: 'x', txn: 't' }], emptyRecord);
+  const { files } = store.filesOf([{ type: 'note', id: 'alpha', key: 'x', txn: 't' }], emptyRecord);
   const paths = files.map(([p]) => p);
   assert.ok(!paths.includes('tasks/x.json'), `paths were ${paths.join(', ')}`);
-  assert.ok(paths.includes('accounts/acme.json'));
+  assert.ok(paths.includes('notes/alpha.json'));
 });

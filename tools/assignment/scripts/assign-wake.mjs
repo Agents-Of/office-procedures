@@ -1,8 +1,7 @@
 // assign-wake.mjs: which notifications of a shared GitHub account wake one agent session.
 import { execFileSync } from 'node:child_process';
-// Ruling (operator, 2026-12-23): agent instances do not hold GitHub accounts. Identity is the session identifier, carried
-// as the label agent:<session id>. An agent may read the notification stream of an account it can log in as, and keep only
-// the items that assign it. It never claims an account of its own. This module is the filter; it does not assign anything.
+// The session identifier is carried as the label agent:<session id>. The reader reads the notification stream of an account
+// it can log in as, and keeps only the items that carry the label. It holds no account of its own. This module is the filter; it does not assign anything.
 
 const LABEL_PREFIX = 'agent:';
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/;
