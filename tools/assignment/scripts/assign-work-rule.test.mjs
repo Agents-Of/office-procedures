@@ -25,7 +25,7 @@ import { facts } from './assign-import.mjs';
 
 const HOOK = fileURLToPath(new URL('./assign-hook.mjs', import.meta.url));
 const s = loadSettings();
-const R = 'PlayFieldMultiplier/LeagueOS';
+const R = 'playfieldmultiplier/leagueos'; // keys are normalised: OWNER/Name and owner/name are one repository
 const withClaim = (mode) => ({ ...s, gates: { ...s.gates, default: { ...s.gates.default, claim: mode } } });
 const people = [];
 const fresh = (settings = s) => {

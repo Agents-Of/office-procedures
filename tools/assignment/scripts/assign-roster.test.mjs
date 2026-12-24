@@ -38,7 +38,7 @@ import {
 const HOOK = fileURLToPath(new URL('./assign-hook.mjs', import.meta.url));
 const CLI = fileURLToPath(new URL('./assign.mjs', import.meta.url));
 const s = { ...loadSettings(), claim_needs: { needs: ['ready'] } };
-const R = 'PlayFieldMultiplier/LeagueOS';
+const R = 'playfieldmultiplier/leagueos'; // keys are normalised: OWNER/Name and owner/name are one repository
 const H = 'a'.repeat(40);
 let clock = Date.parse('2026-12-23T12:00:00Z');
 const at = (ms) => {

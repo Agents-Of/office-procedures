@@ -35,7 +35,7 @@ const HOOK = fileURLToPath(new URL('./assign-hook.mjs', import.meta.url)),
   CLI = fileURLToPath(new URL('./assign.mjs', import.meta.url));
 // These checks are about routing and holds, so a task only has to be ready. The full work rule has its own file.
 const s = { ...loadSettings(), claim_needs: { needs: ['ready'] } };
-const R = 'PlayFieldMultiplier/LeagueOS';
+const R = 'playfieldmultiplier/leagueos'; // keys are normalised: OWNER/Name and owner/name are one repository
 let clock = Date.parse('2026-12-23T12:00:00Z');
 const at = (ms) => {
   clock = ms;

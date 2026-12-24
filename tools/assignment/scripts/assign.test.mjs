@@ -27,7 +27,7 @@ import { withPeople, writePeople, configureOffice } from './validation/assign-te
 const HOOK = fileURLToPath(new URL('./assign-hook.mjs', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const s = loadSettings();
-const R = 'PlayFieldMultiplier/LeagueOS';
+const R = 'playfieldmultiplier/leagueos'; // keys are normalised: OWNER/Name and owner/name are one repository
 const MIN = 60e3;
 let clock = Date.parse('2026-12-23T12:00:00Z');
 const at = (ms) => {
