@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { acquireLock, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, deliveredTotal, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -135,6 +135,12 @@ test('a throwing emitter ends the loop: the wake line is written once, never rep
   );
   assert.equal(lines(stateOf(dir).wake).length, 1);
   assert.equal(sleeps, 0);
+});
+
+test('the summary total counts delivered items and treats a failed-read entry as zero, never NaN', () => {
+  assert.equal(deliveredTotal([{ cycle: 1, delivered: 2 }, { cycle: 2, failed: 'read failed', at: 't' }, { cycle: 3, delivered: 1 }]), 3);
+  assert.equal(deliveredTotal([{ cycle: 1, failed: 'read failed', at: 't' }]), 0);
+  assert.equal(deliveredTotal([]), 0);
 });
 
 test('a stop file stops the loop before the next cycle reads', async () => {
