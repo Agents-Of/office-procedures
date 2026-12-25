@@ -136,7 +136,13 @@ export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit, reasons }));
+    // A failed cycle (a GitHub read that failed or timed out) is recorded and the loop sleeps and tries again. One failed
+    // read must not end the loop: the instance would then get no wakes until someone restarted it.
+    try {
+      log.push(await runCycle({ read, session, paths, cycle, now: now(), emit, reasons }));
+    } catch (e) {
+      log.push({ cycle, failed: String(e?.message ?? e), at: now() });
+    }
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;
     await sleep(intervalSeconds * 1000);

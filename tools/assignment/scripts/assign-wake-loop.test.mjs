@@ -90,6 +90,33 @@ test('the loop runs the configured number of cycles and sleeps between them', as
   assert.equal(lines(stateOf(dir).wake).length, 1);
 });
 
+test('a failed read ends one cycle, not the loop: the next cycle still delivers', async () => {
+  const dir = fresh();
+  let reads = 0;
+  let sleeps = 0;
+  const read = async () => {
+    reads += 1;
+    if (reads === 1) throw new Error('the notification read failed');
+    return [item({ id: 'n-after-failure' })];
+  };
+  const log = await runLoop({
+    read,
+    session: ME,
+    paths: stateOf(dir),
+    intervalSeconds: 60,
+    maxCycles: 2,
+    sleep: async () => { sleeps += 1; },
+    now: () => 'tick',
+  });
+  assert.equal(log.length, 2);
+  assert.match(log[0].failed, /notification read failed/);
+  assert.equal(log[1].delivered, 1);
+  assert.equal(sleeps, 1);
+  const rows = lines(stateOf(dir).wake).map((l) => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, 'n-after-failure');
+});
+
 test('a stop file stops the loop before the next cycle reads', async () => {
   const dir = fresh();
   mkdirSync(stateOf(dir).dir, { recursive: true });
