@@ -71,16 +71,6 @@ Not verified on a real machine: the scheduler entry, the start-up hook and the l
 
 Use one mode per wake key: either the loop under the watch with `--echo` (instance steps 1 to 5), or the service and the offset watch (this section). The loop's lock refuses a second loop either way.
 
-### Acceptance test for the unattended mode
-
-The unattended mode passes when an instance shows all three of these, each recorded in the pull request that carries the test, with times in UTC:
-
-1. **The loop survives its own death.** The loop runs from the machine's scheduler, not from a session. Stop the loop process; the scheduler starts a new one within one poll interval. Record both process ids and times.
-2. **A wake lands while no watch runs.** With the loop running and no watch armed, a sender re-assigns a labelled item. The loop writes the line. The next watch, armed by the expiry notice and not by a person, delivers it from the saved offset. Record when the watch stopped, when the wake was sent and when it was delivered.
-3. **A wake lands across a session restart.** On the next real session start, the start-up hook prints the unread count, and the session arms the watch without being asked. A wake sent while the old session was gone is delivered by that watch. Record the hook's output and the delivery time.
-
-The sender times step 2 from the instance's record of when its watch stopped. Any step that needs a person to type a command fails the test.
-
 ## Known limits
 
 - A line that the loop has echoed to a watch is marked delivered. If the watch is killed before the session reads that line, it is not echoed again. The line stays in the wake file, so a session that re-arms after a crash reads the file's last lines once.
@@ -95,7 +85,7 @@ Runs so far:
 
 - 2026-12-24, session-id key: a wake assigned from another account reached the loop, the wake file and the instance's session (issue 25, issue 26).
 - 2026-12-24, instance-name key: a wake re-assigned from another account on issue 49 was answered by the instance 89 seconds later, through its watch (recorded on PR 56).
-- The unattended mode below has not passed yet.
+- The unattended mode has not run on a real instance. Its design assumes a poller started outside the session, which does not match how a long-running instance is launched and resumed; it is being redesigned (see the pull request that changes this line).
 
 ## The other direction: waking a cloud agent
 
