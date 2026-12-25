@@ -136,12 +136,21 @@ export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    // A failed cycle (a GitHub read that failed or timed out) is recorded and the loop sleeps and tries again. One failed
-    // read must not end the loop: the instance would then get no wakes until someone restarted it.
+    // Only a failed read (a GitHub read that failed or timed out) is recorded and retried next interval. Anything else,
+    // including a throwing emitter or a failed write or cursor save, still ends the loop: retrying after a write has
+    // appended its line would repeat that line every interval.
+    const guardedRead = async () => {
+      try {
+        return await read();
+      } catch (e) {
+        throw Object.assign(e, { readFailed: true });
+      }
+    };
     try {
-      log.push(await runCycle({ read, session, paths, cycle, now: now(), emit, reasons }));
+      log.push(await runCycle({ read: guardedRead, session, paths, cycle, now: now(), emit, reasons }));
     } catch (e) {
-      log.push({ cycle, failed: String(e?.message ?? e), at: now() });
+      if (!e?.readFailed) throw e;
+      log.push({ cycle, failed: String(e.message ?? e), at: now() });
     }
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;

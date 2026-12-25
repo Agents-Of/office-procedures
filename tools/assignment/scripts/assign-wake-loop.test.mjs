@@ -117,6 +117,26 @@ test('a failed read ends one cycle, not the loop: the next cycle still delivers'
   assert.equal(rows[0].id, 'n-after-failure');
 });
 
+test('a throwing emitter ends the loop: the wake line is written once, never repeated', async () => {
+  const dir = fresh();
+  let sleeps = 0;
+  await assert.rejects(
+    runLoop({
+      read: async () => [item({ id: 'n-emit-fails' })],
+      session: ME,
+      paths: stateOf(dir),
+      intervalSeconds: 60,
+      maxCycles: 3,
+      sleep: async () => { sleeps += 1; },
+      now: () => 'tick',
+      emit: () => { throw new Error('emit failed'); },
+    }),
+    /emit failed/,
+  );
+  assert.equal(lines(stateOf(dir).wake).length, 1);
+  assert.equal(sleeps, 0);
+});
+
 test('a stop file stops the loop before the next cycle reads', async () => {
   const dir = fresh();
   mkdirSync(stateOf(dir).dir, { recursive: true });
