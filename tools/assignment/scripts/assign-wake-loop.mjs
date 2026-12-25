@@ -130,13 +130,32 @@ export const runCycle = async ({ read, session, paths, cycle, now = new Date().t
   return { cycle, matched: matches.length, delivered: batch.length };
 };
 
+// The delivered count for the summary. A failed-read entry has no delivered field and counts as zero, so the summary
+// never prints NaN after a failed read.
+export const deliveredTotal = (log) => log.reduce((n, c) => n + (c.delivered ?? 0), 0);
+
 // The loop runs until maxCycles (0 means no bound) or until the instance's stop file exists. It is checked before each
 // cycle and again before each sleep, so a stop request is honoured without another read.
 export const runLoop = async ({ read, session, paths, intervalSeconds, maxCycles, sleep, now = () => new Date().toISOString(), emit = null, reasons = ['assign'] }) => {
   const log = [];
   for (let cycle = 1; ; cycle += 1) {
     if (existsSync(paths.stop)) break;
-    log.push(await runCycle({ read, session, paths, cycle, now: now(), emit, reasons }));
+    // Only a failed read (a GitHub read that failed or timed out) is recorded and retried next interval. Anything else,
+    // including a throwing emitter or a failed write or cursor save, still ends the loop: retrying after a write has
+    // appended its line would repeat that line every interval.
+    const guardedRead = async () => {
+      try {
+        return await read();
+      } catch (e) {
+        throw Object.assign(e, { readFailed: true });
+      }
+    };
+    try {
+      log.push(await runCycle({ read: guardedRead, session, paths, cycle, now: now(), emit, reasons }));
+    } catch (e) {
+      if (!e?.readFailed) throw e;
+      log.push({ cycle, failed: String(e.message ?? e), at: now() });
+    }
     if (maxCycles > 0 && cycle >= maxCycles) break;
     if (existsSync(paths.stop)) break;
     await sleep(intervalSeconds * 1000);
@@ -209,8 +228,7 @@ export const main = async (argv) => {
   } finally {
     release();
   }
-  const delivered = log.reduce((n, c) => n + c.delivered, 0);
-  console.log(`cycles=${log.length} delivered=${delivered}`);
+  console.log(`cycles=${log.length} delivered=${deliveredTotal(log)}`);
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

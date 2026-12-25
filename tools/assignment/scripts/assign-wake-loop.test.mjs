@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { acquireLock, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
+import { acquireLock, deliveredTotal, loopSettings, processAlive, parseArgs, releaseLock, runCycle, runLoop, wakePaths } from './assign-wake-loop.mjs';
 
 const ME = 'sess-0001-invented';
 const OTHER = 'sess-0002-invented';
@@ -88,6 +88,59 @@ test('the loop runs the configured number of cycles and sleeps between them', as
   assert.equal(log.length, 3);
   assert.equal(sleeps, 2);
   assert.equal(lines(stateOf(dir).wake).length, 1);
+});
+
+test('a failed read ends one cycle, not the loop: the next cycle still delivers', async () => {
+  const dir = fresh();
+  let reads = 0;
+  let sleeps = 0;
+  const read = async () => {
+    reads += 1;
+    if (reads === 1) throw new Error('the notification read failed');
+    return [item({ id: 'n-after-failure' })];
+  };
+  const log = await runLoop({
+    read,
+    session: ME,
+    paths: stateOf(dir),
+    intervalSeconds: 60,
+    maxCycles: 2,
+    sleep: async () => { sleeps += 1; },
+    now: () => 'tick',
+  });
+  assert.equal(log.length, 2);
+  assert.match(log[0].failed, /notification read failed/);
+  assert.equal(log[1].delivered, 1);
+  assert.equal(sleeps, 1);
+  const rows = lines(stateOf(dir).wake).map((l) => JSON.parse(l));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, 'n-after-failure');
+});
+
+test('a throwing emitter ends the loop: the wake line is written once, never repeated', async () => {
+  const dir = fresh();
+  let sleeps = 0;
+  await assert.rejects(
+    runLoop({
+      read: async () => [item({ id: 'n-emit-fails' })],
+      session: ME,
+      paths: stateOf(dir),
+      intervalSeconds: 60,
+      maxCycles: 3,
+      sleep: async () => { sleeps += 1; },
+      now: () => 'tick',
+      emit: () => { throw new Error('emit failed'); },
+    }),
+    /emit failed/,
+  );
+  assert.equal(lines(stateOf(dir).wake).length, 1);
+  assert.equal(sleeps, 0);
+});
+
+test('the summary total counts delivered items and treats a failed-read entry as zero, never NaN', () => {
+  assert.equal(deliveredTotal([{ cycle: 1, delivered: 2 }, { cycle: 2, failed: 'read failed', at: 't' }, { cycle: 3, delivered: 1 }]), 3);
+  assert.equal(deliveredTotal([{ cycle: 1, failed: 'read failed', at: 't' }]), 0);
+  assert.equal(deliveredTotal([]), 0);
 });
 
 test('a stop file stops the loop before the next cycle reads', async () => {
