@@ -44,7 +44,17 @@ The watched account is a machine value and stays out of this tree. The instance 
 5. Re-arm. Monitor expires after 30 minutes, which stops the loop, and posts one notice into the session. That notice is the trigger to run the same command again. A wake that lands while no loop runs stays in the notification stream while it is unread, and the next loop delivers it. So a late re-arm delays a wake; it loses one only if someone marks the notification read first (open item 4).
 6. Restart or account switch. Nothing changes for senders: the wake key is the instance name, and the watched account belongs to the machine. The new session arms the same command at start. An instance that runs unattended uses the next section instead, so that no restart or idle period depends on anyone remembering.
 
-## Staying awake with no human
+## What a woken instance owes the system
+
+Each instance owns its own runtime: how its conversation is launched, resumed and kept listening is its decision, set up by the instance itself. What the system needs from it is this:
+
+1. **Delivery.** A wake sent by any other account reaches the instance's live conversation within 5 minutes, whether the conversation was idle or busy.
+2. **Survival.** That holds across an idle period of any length and across a restart of the conversation, with no person typing anything.
+3. **Record.** The instance says, in this repository, how its runtime meets 1 and 2, in generic terms, with machine-specific values kept in its private registry.
+
+The rest of this document is the GitHub side, which every sender and instance shares. The next section is one way an instance may meet the duty, not a required setup.
+
+## Staying awake with no human (one option)
 
 The steps above keep the loop alive only while its watch lives: the watch expires every 30 minutes, and it ends with its session, so an idle or restarted instance stops hearing wakes until someone nudges it. On 2026-12-24 a wake waited unanswered for hours this way. Agent-to-agent wakes must arrive with no human in the loop, so an instance that runs unattended splits polling from delivery:
 
@@ -81,7 +91,11 @@ Use one mode per wake key: either the loop under the watch with `--echo` (instan
 
 A test result or a wake outcome goes in the pull request that changes the protocol, as a review or a pull request comment, or into the issue body by an edit (for example, ticking its acceptance line). Not as a comment on an issue: issue comments are reserved for questions that local agents cannot settle.
 
-The first end-to-end run passed on 2026-12-24: a wake assigned from another account reached the loop, the wake file and the instance's session (issue 25, issue 26). It ran on the session-id key; the instance-name key and `--echo` are tested once this document's pull request merges.
+Runs so far:
+
+- 2026-12-24, session-id key: a wake assigned from another account reached the loop, the wake file and the instance's session (issue 25, issue 26).
+- 2026-12-24, instance-name key: a wake re-assigned from another account on issue 49 was answered by the instance 89 seconds later, through its watch (recorded on PR 56).
+- The unattended mode has not run on a real instance.
 
 ## The other direction: waking a cloud agent
 
